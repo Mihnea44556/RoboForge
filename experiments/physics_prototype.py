@@ -6,6 +6,7 @@ FIXED_DT = 1.0 / 120.0
 ROBOT_SIZE = (52.0, 32.0)
 ROBOT_MASS = 2.0
 MOTOR_FORCE = 800.0
+TURN_TORQUE = 1500.0
 
 def create_world():
     space = pymunk.Space()
@@ -23,12 +24,17 @@ def create_world():
 
 def apply_controls(robot_body, keys):
     drive = 0
+    turn = 0
     if keys[pygame.K_w]:
         drive += 1
     if keys[pygame.K_s]:
         drive -= 1
+    if keys[pygame.K_a]:
+        turn -= 1
+    if keys[pygame.K_d]:
+        turn += 1
+    robot_body.torque = TURN_TORQUE * turn
     robot_body.apply_force_at_local_point((drive * MOTOR_FORCE, 0), (0, 0))
-
 
 def draw_world(surface, space):
     surface.fill((30, 30, 30))

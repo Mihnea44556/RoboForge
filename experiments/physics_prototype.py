@@ -6,11 +6,13 @@ FIXED_DT = 1.0 / 120.0
 ROBOT_SIZE = (52.0, 32.0)
 ROBOT_MASS = 2.0
 MOTOR_FORCE = 800.0
-TURN_TORQUE = 1500.0
+TURN_TORQUE = 4000.0
+SPACE_DAMPING = 0.2
 
 def create_world():
     space = pymunk.Space()
     space.gravity = (0.0, 0.0)
+    space.damping = SPACE_DAMPING
     moment = pymunk.moment_for_box(ROBOT_MASS, ROBOT_SIZE)
     robot_body = pymunk.Body(ROBOT_MASS, moment)
     robot_body.position = 140, 270

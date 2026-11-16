@@ -1,4 +1,4 @@
-# theme.py
+from pathlib import Path
 
 # Background colors
 BACKGROUND = (255, 249, 237)
@@ -27,7 +27,17 @@ PADDING = 16
 PANEL_RADIUS = 12
 BUTTON_RADIUS = 8
 
-# Font sizes
+# Font related
 FONT_SMALL = 14
 FONT_MEDIUM = 18
 FONT_LARGE = 24
+FONT_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
+FONT_TITLE = FONT_DIR / "Sora-Bold.ttf"
+FONT_BRAND = FONT_DIR / "Sora-ExtraBold.ttf"
+FONT_BODY = FONT_DIR / "JetBrainsMono-Regular.ttf"
+FONT_BODY_MEDIUM = FONT_DIR / "JetBrainsMono-Medium.ttf"
+
+# Handling shadows
+SHADOW_BLUR = 12
+SHADOW_COLOR = (36, 52, 81, 100)
+SHADOW_OFFSET = (4, 8)

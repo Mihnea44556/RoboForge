@@ -12,7 +12,8 @@ class Panel:
         background_color=None,
         border_color=None,
         border_radius=None,
-        shadow: bool = True
+        shadow: bool = True,
+        header_color = None
     ):
         self.rect = rect.copy()
         self.title = title
@@ -36,6 +37,7 @@ class Panel:
         self.shadow_image = None
         self.shadow_settings = None
         self.title_font = pygame.font.Font(str(theme.FONT_TITLE), theme.FONT_MEDIUM)
+        self.header_color = header_color
 
     def draw(self, surface: pygame.Surface) -> None:
 
@@ -43,6 +45,8 @@ class Panel:
             self._draw_shadow(surface)
 
         pygame.draw.rect(surface, self.background_color, self.rect, 0, self.border_radius)
+        if self.header_color is not None:
+            self._draw_header(surface)
         pygame.draw.rect(surface, self.border_color, self.rect, 1, self.border_radius)
 
         if self.title:
@@ -71,10 +75,134 @@ class Panel:
 
         surface.blit(self.shadow_image, (x, y))
 
-    def _draw_title(self, surface: pygame.Surface) -> None:
+    def _draw_header(self, surface: pygame.Surface) -> None:
+        header_rect = pygame.Rect(self.rect.x, self.rect.y, self.rect.width, theme.PANEL_HEADER_HEIGHT)
+        pygame.draw.rect(surface, self.header_color, header_rect, 0, self.border_radius, self.border_radius, self.border_radius, 0, 0)
 
-        title_surface = self.title_font.render(self.title, True, theme.TEXT_ON_BEIGE)
+    def _draw_title(self, surface: pygame.Surface) -> None:
+        if self.header_color is not None:
+            color = theme.TEXT_ON_BLUE
+        else:
+            color = theme.TEXT_ON_BEIGE
+
+        title_surface = self.title_font.render(self.title, True, color)
         x = self.rect.x + theme.PADDING
-        y = self.rect.y + theme.PADDING
+
+        if self.header_color is not None:
+            y = self.rect.y + (theme.PANEL_HEADER_HEIGHT - title_surface.get_height()) // 2
+        else:
+            y = self.rect.y + theme.PADDING
 
         surface.blit(title_surface, (x, y))
+
+class Button:
+    def __init__(
+        self,
+        rect: pygame.Rect,
+        text: str,
+        color=None,
+        hover_color=None,
+        text_color=None,
+        enabled: bool = True
+    ):
+        self.rect = rect.copy()
+        if color is None:
+            self.color = theme.SECONDARY
+        else:
+            self.color = color
+
+        if text_color is None:
+            self.text_color = theme.TEXT_ON_BEIGE
+        else:
+            self.text_color = text_color
+        
+        if hover_color is None:
+            self.hover_color = theme.SECONDARY_HOVER
+        else:
+            self.hover_color = hover_color
+        self.enabled = enabled
+        self.text = text
+        self.is_hovered = False
+        self.is_pressed = False
+
+        self.hover_amount = 0.0
+        self.last_animation_time = pygame.time.get_ticks()
+
+        self.font = pygame.font.Font(str(theme.FONT_BODY_MEDIUM), theme.FONT_SMALL)
+
+    def handle_event(self, event: pygame.event.Event) -> bool:
+
+        if not self.enabled:
+            self.is_hovered = False
+            self.is_pressed = False
+            return False
+
+        if event.type == pygame.MOUSEMOTION:
+            if self.rect.collidepoint(event.pos):
+                self.is_hovered = True
+            else:
+                self.is_hovered = False
+
+        elif event.type == pygame.MOUSEBUTTONDOWN:
+            if event.button == 1:
+                if self.rect.collidepoint(event.pos) == True:
+                    self.is_pressed = True
+
+        elif event.type == pygame.MOUSEBUTTONUP:
+            if event.button == 1:
+                if self.is_pressed and self.rect.collidepoint(event.pos):
+                    self.is_pressed = False
+                    return True
+                self.is_pressed = False
+            return False
+
+    def draw(self, surface: pygame.Surface) -> None:
+
+        self._update_animation()
+        normal_color = pygame.Color(self.color)
+        hover_color = pygame.Color(self.hover_color)
+
+        button_color = normal_color.lerp(hover_color, self.hover_amount)
+
+        if not self.enabled:
+            button_color = theme.BUTTON_COLOR
+
+        button_rect = self.rect.copy()
+
+        if self.is_pressed:
+            button_rect.y += 2
+            button_color = self.hover_color
+
+        pygame.draw.rect(surface, button_color, button_rect, 0, theme.BUTTON_RADIUS)
+        self._draw_text(surface)
+
+    def _update_animation(self) -> None:
+
+        current_time = pygame.time.get_ticks()
+        time_diff = current_time - self.last_animation_time
+        self.last_animation_time = current_time
+
+        change = time_diff / 180
+
+        if not (self.is_hovered and self.enabled):
+            self.hover_amount -= change
+        else:
+            self.hover_amount += change
+
+        if self.hover_amount > 1:
+            self.hover_amount = 1
+        if self.hover_amount < 0:
+            self.hover_amount = 0
+
+    def _draw_text(self, surface: pygame.Surface) -> None:
+
+        text_surface = self.font.render(self.text, True, self.text_color)
+        text_rect = text_surface.get_rect()
+        button_rect = self.rect.copy()
+
+        if self.is_pressed:
+            button_rect.y += 2
+
+        text_rect.center = button_rect.center
+        surface.blit(text_surface, text_rect)
+        pass

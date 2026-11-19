@@ -154,7 +154,7 @@ class Button:
                     self.is_pressed = False
                     return True
                 self.is_pressed = False
-            return False
+        return False
 
     def draw(self, surface: pygame.Surface) -> None:
 
@@ -205,4 +205,70 @@ class Button:
 
         text_rect.center = button_rect.center
         surface.blit(text_surface, text_rect)
-        pass
+
+class ComponentCard:
+    def __init__(self, rect: pygame.Rect, name: str, description: str):
+        self.rect = rect.copy()
+        self.name = name
+        self.description = description
+
+        self.title_font = pygame.font.Font(str(theme.FONT_TITLE), theme.FONT_SMALL)
+        self.title_font.set_bold(True)
+        self.description_font = pygame.font.Font(str(theme.FONT_BODY), theme.FONT_SMALL)
+                                                 
+        self.is_hovered = False
+
+    def draw(self, surface: pygame.Surface, installed: bool, selected: bool = False) -> None:
+
+        if installed:
+            status_text = "INSTALLED"
+            status_color = theme.SUCCESS
+        else:
+            status_text = "AVAILABLE"
+            status_color = theme.PRIMARY
+
+        if selected:
+            border_color = theme.PRIMARY
+        elif self.is_hovered:
+            border_color = theme.SECONDARY_HOVER
+        else:
+            border_color = theme.BORDER_COLOR
+        
+        pygame.draw.rect(surface, theme.BACKGROUND, self.rect, 0, theme.PANEL_RADIUS)
+        pygame.draw.rect(surface, theme.BORDER_COLOR, self.rect, 1, theme.PANEL_RADIUS)
+
+        name_surface = self.title_font.render(self.name, True, theme.TEXT_ON_BEIGE)
+        x = self.rect.x + theme.PADDING
+        y = self.rect.y + 6
+        surface.blit(name_surface, (x, y))
+
+
+        description_surface = self.description_font.render(self.description, True, theme.TEXT_ON_BEIGE)
+        x = self.rect.x + theme.PADDING
+        y = self.rect.y + 28
+        surface.blit(description_surface, (x, y))
+
+        status_rect = pygame.Rect(self.rect.x + theme.PADDING, self.rect.y + 52, 112, 20)
+
+        pygame.draw.rect(surface, border_color, self.rect, 2, theme.PANEL_RADIUS)
+        pygame.draw.rect(surface, status_color, status_rect, 0, 8)
+
+        status_surface = self.description_font.render(status_text, True, theme.TEXT_ON_BLUE)
+        
+        text_rect = status_surface.get_rect()
+        text_rect.center = status_rect.center
+
+        surface.blit(status_surface, text_rect)
+
+    def handle_event(self, event: pygame.event.Event) -> bool:
+        if event.type == pygame.MOUSEMOTION:
+            if self.rect.collidepoint(event.pos):
+                self.is_hovered = True
+            else:
+                self.is_hovered = False
+
+        elif event.type == pygame.MOUSEBUTTONDOWN:
+            if event.button == 1:
+                if self.rect.collidepoint(event.pos):
+                    return True
+        return False

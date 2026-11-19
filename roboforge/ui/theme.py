@@ -16,7 +16,7 @@ TEXT_ON_BLUE = (255, 252, 245)
 PANEL_HEADER_HEIGHT = 52
 
 # Status colors
-SUCCESS = (88, 201, 109)
+SUCCESS = (56, 176, 23)
 ERROR = (218, 91, 91)
 
 # Other colors

@@ -71,6 +71,10 @@ class BuilderView:
         self.battery_image = pygame.transform.smoothscale(self.battery_image, (115, 85))
         self.sensor_image = pygame.transform.smoothscale(self.sensor_image, (100, 60))
 
+        self.motor_slider_rect = pygame.Rect(self.properties_panel.rect.x + 20,
+                                             self.properties_panel.rect.y + 480, 220, 10)
+        self.motor_is_modified = False
+
     def handle_event(self, event: pygame.event.Event, config) -> bool:
 
         if self.popup_open == True:
@@ -82,6 +86,22 @@ class BuilderView:
                     self.popup_open = False
             return False
 
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            if event.button == 1:
+                if self.motor_slider_rect.inflate(0, 24).collidepoint(event.pos):
+                    self.motor_is_modified = True
+                    return self._change_motor_power(event.pos[0], config)
+
+        if event.type == pygame.MOUSEMOTION:
+            if self.motor_is_modified == True:
+                return self._change_motor_power(event.pos[0], config)
+
+        if event.type == pygame.MOUSEBUTTONUP:
+            if event.button == 1:
+                if self.motor_is_modified == True:
+                    self.motor_is_modified = False
+                    return self._change_motor_power(event.pos[0], config)
+                
         if self.chassis_card.handle_event(event):
             self.selected_component = "Chassis"
 
@@ -97,6 +117,29 @@ class BuilderView:
         if self.info_button.handle_event(event):
             self.popup_open = True
             return False
+
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            if event.button == 1:
+                chassis_rect, left_wheel_rect, right_wheel_rect, battery_rect, sensor_rect =self._get_robot_rects()
+                
+                if config.front_sensor == True:
+                    if sensor_rect.collidepoint(event.pos):
+                        self.selected_component = "Front Sensor"
+                        return False
+
+                if config.battery == True:
+                    if battery_rect.collidepoint(event.pos):
+                        self.selected_component = "Battery"
+                        return False
+
+                if config.wheels == True:
+                    if left_wheel_rect.collidepoint(event.pos) or right_wheel_rect.collidepoint(event.pos):
+                        self.selected_component = "Wheels"
+                        return False
+
+                if chassis_rect.collidepoint(event.pos):
+                    self.selected_component = "Chassis"
+                    return False
 
         if self.install_button.handle_event(event):
             if self.selected_component == "Wheels":
@@ -172,11 +215,12 @@ class BuilderView:
         self.remove_button.draw(surface)
 
         self.info_button.draw(surface)
+        self._draw_motor_power(surface, config)
+        self._draw_robot(surface, config)
 
         if self.popup_open:
             self._draw_popup(surface)
 
-        self._draw_robot(surface, config)
 
     def _draw_properties(self, surface: pygame.Surface, config) -> None:
         if self.selected_component == "Chassis":
@@ -249,24 +293,8 @@ class BuilderView:
             y += 9
 
     def _draw_robot(self, surface: pygame.Surface, config) -> None:
-        chassis_rect = self.chassis_image.get_rect()
-        chassis_rect.x = self.workspace_panel.rect.centerx - chassis_rect.width // 2
-        chassis_rect.y = self.workspace_panel.rect.centery + 20 - chassis_rect.height // 2
 
-        left_wheel_rect = self.wheel_image.get_rect()
-        left_wheel_rect.x = chassis_rect.left + 18 - left_wheel_rect.width // 2
-        left_wheel_rect.y = chassis_rect.centery - left_wheel_rect.height // 2
-        right_wheel_rect = self.right_wheel_image.get_rect()
-        right_wheel_rect.x = chassis_rect.right - 18 - right_wheel_rect.width // 2
-        right_wheel_rect.y = chassis_rect.centery - right_wheel_rect.height // 2
-
-        battery_rect = self.battery_image.get_rect()
-        battery_rect.x = chassis_rect.x + chassis_rect.width // 2 - battery_rect.width // 2
-        battery_rect.y = chassis_rect.y + chassis_rect.height // 2 + 15 - battery_rect.height // 2
-        sensor_rect = self.sensor_image.get_rect()
-        sensor_rect.x = chassis_rect.x + chassis_rect.width // 2- sensor_rect.width // 2
-        sensor_rect.y = chassis_rect.y + 20 - sensor_rect.height // 2
-
+        chassis_rect, left_wheel_rect, right_wheel_rect, battery_rect, sensor_rect = self._get_robot_rects()
         surface.blit(self.chassis_image, chassis_rect)
         if config.wheels == True:
             surface.blit(self.wheel_image, left_wheel_rect)
@@ -277,4 +305,67 @@ class BuilderView:
 
         if config.front_sensor == True:
             surface.blit(self.sensor_image, sensor_rect)
-        
+
+    def _change_motor_power(self, mouse_x, config) -> bool:
+        position = mouse_x - self.motor_slider_rect.x
+        if position < 0:
+            position = 0
+        if position > self.motor_slider_rect.width:
+            position = self.motor_slider_rect.width
+
+        new_power = round(0.5 + position / self.motor_slider_rect.width, 1)
+
+        if new_power != config.motor_power:
+            config.motor_power = new_power
+            return True
+
+        return False
+    
+    def _draw_motor_power(self, surface: pygame.Surface, config) -> None:
+
+        text = self.properties_font.render("Motor Power", True, theme.TEXT_ON_BEIGE)
+        surface.blit(text, (self.motor_slider_rect.x, self.motor_slider_rect.y - 45))
+        text = self.properties_small_font.render(str(round(config.motor_power, 1)) + "x",
+                                                 True, theme.PRIMARY)
+        surface.blit(text, (self.motor_slider_rect.x + 175, self.motor_slider_rect.y - 42))
+
+        pygame.draw.rect(surface, theme.BORDER_COLOR, self.motor_slider_rect, 0, 5)
+
+        x = self.motor_slider_rect.x + int((config.motor_power - 0.5) *
+                                           self.motor_slider_rect.width)
+        blue_bar = pygame.Rect(self.motor_slider_rect.x, self.motor_slider_rect.y,
+                               x - self.motor_slider_rect.x, 10)
+
+        pygame.draw.rect(surface, theme.PRIMARY, blue_bar, 0, 5)
+        pygame.draw.circle(surface, theme.SECONDARY,
+                           (x, self.motor_slider_rect.centery), 11)
+        pygame.draw.circle(surface, theme.PRIMARY,
+                           (x, self.motor_slider_rect.centery), 11, 2)
+
+        text = self.properties_small_font.render("0.5", True, theme.TEXT_ON_BEIGE)
+        surface.blit(text, (self.motor_slider_rect.x, self.motor_slider_rect.y + 25))
+        text = self.properties_small_font.render("1.5", True, theme.TEXT_ON_BEIGE)
+        surface.blit(text, (self.motor_slider_rect.right - 30, self.motor_slider_rect.y + 25))
+
+    def _get_robot_rects(self):
+        chassis_rect = self.chassis_image.get_rect()
+        chassis_rect.x = self.workspace_panel.rect.centerx - chassis_rect.width // 2
+        chassis_rect.y = self.workspace_panel.rect.centery + 20 - chassis_rect.height // 2
+
+        left_wheel_rect = self.wheel_image.get_rect()
+        left_wheel_rect.x = chassis_rect.left + 18 - left_wheel_rect.width // 2
+        left_wheel_rect.y = chassis_rect.centery - left_wheel_rect.height // 2
+
+        right_wheel_rect = self.right_wheel_image.get_rect()
+        right_wheel_rect.x = chassis_rect.right - 18 - right_wheel_rect.width // 2
+        right_wheel_rect.y = chassis_rect.centery - right_wheel_rect.height // 2
+
+        battery_rect = self.battery_image.get_rect()
+        battery_rect.x = chassis_rect.x + chassis_rect.width // 2 - battery_rect.width // 2
+        battery_rect.y = chassis_rect.y + chassis_rect.height // 2 + 15 - battery_rect.height // 2
+
+        sensor_rect = self.sensor_image.get_rect()
+        sensor_rect.x = chassis_rect.x + chassis_rect.width // 2 - sensor_rect.width // 2
+        sensor_rect.y = chassis_rect.y + 20 - sensor_rect.height // 2
+
+        return chassis_rect, left_wheel_rect, right_wheel_rect, battery_rect, sensor_rect

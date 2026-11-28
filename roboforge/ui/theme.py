@@ -43,3 +43,6 @@ FONT_BODY_MEDIUM = FONT_DIR / "JetBrainsMono-Medium.ttf"
 SHADOW_BLUR = 12
 SHADOW_COLOR = (26, 46, 82, 100)
 SHADOW_OFFSET = (4, 8)
+
+#Graphics
+GRAPHICS_DIR = Path(__file__).resolve().parent.parent / "assets" / "graphics"

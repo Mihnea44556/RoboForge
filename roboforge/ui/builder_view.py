@@ -58,6 +58,19 @@ class BuilderView:
         self.popup_overlay = pygame.Surface(self.rect.size, pygame.SRCALPHA)
         self.popup_overlay.fill((22, 39, 78, 120))
 
+        self.chassis_image = pygame.image.load(str(theme.GRAPHICS_DIR / "chassis.png")).convert_alpha()
+
+        self.wheel_image = pygame.image.load(str(theme.GRAPHICS_DIR / "wheel_side_view.png")).convert_alpha()
+        self.wheel_image = pygame.transform.rotozoom(self.wheel_image, -4, 0.145)
+        self.right_wheel_image = pygame.transform.flip(self.wheel_image, True, False)
+
+        self.battery_image = pygame.image.load(str(theme.GRAPHICS_DIR / "battery.png")).convert_alpha()
+        self.sensor_image = pygame.image.load(str(theme.GRAPHICS_DIR / "front_sensor.png")).convert_alpha()
+
+        self.chassis_image = pygame.transform.smoothscale(self.chassis_image, (270, 200))
+        self.battery_image = pygame.transform.smoothscale(self.battery_image, (115, 85))
+        self.sensor_image = pygame.transform.smoothscale(self.sensor_image, (100, 60))
+
     def handle_event(self, event: pygame.event.Event, config) -> bool:
 
         if self.popup_open == True:
@@ -163,6 +176,8 @@ class BuilderView:
         if self.popup_open:
             self._draw_popup(surface)
 
+        self._draw_robot(surface, config)
+
     def _draw_properties(self, surface: pygame.Surface, config) -> None:
         if self.selected_component == "Chassis":
             description = "Robot base frame"
@@ -190,7 +205,7 @@ class BuilderView:
         surface.blit(description_surface, (x, y + 40))
 
         if installed:
-            status_text = "INSTALLED"
+            status_text ="INSTALLED"
             status_color = theme.SUCCESS
         else:
             status_text = "AVAILABLE"
@@ -232,4 +247,34 @@ class BuilderView:
                 y += 21
 
             y += 9
+
+    def _draw_robot(self, surface: pygame.Surface, config) -> None:
+        chassis_rect = self.chassis_image.get_rect()
+        chassis_rect.x = self.workspace_panel.rect.centerx - chassis_rect.width // 2
+        chassis_rect.y = self.workspace_panel.rect.centery + 20 - chassis_rect.height // 2
+
+        left_wheel_rect = self.wheel_image.get_rect()
+        left_wheel_rect.x = chassis_rect.left + 18 - left_wheel_rect.width // 2
+        left_wheel_rect.y = chassis_rect.centery - left_wheel_rect.height // 2
+        right_wheel_rect = self.right_wheel_image.get_rect()
+        right_wheel_rect.x = chassis_rect.right - 18 - right_wheel_rect.width // 2
+        right_wheel_rect.y = chassis_rect.centery - right_wheel_rect.height // 2
+
+        battery_rect = self.battery_image.get_rect()
+        battery_rect.x = chassis_rect.x + chassis_rect.width // 2 - battery_rect.width // 2
+        battery_rect.y = chassis_rect.y + chassis_rect.height // 2 + 15 - battery_rect.height // 2
+        sensor_rect = self.sensor_image.get_rect()
+        sensor_rect.x = chassis_rect.x + chassis_rect.width // 2- sensor_rect.width // 2
+        sensor_rect.y = chassis_rect.y + 20 - sensor_rect.height // 2
+
+        surface.blit(self.chassis_image, chassis_rect)
+        if config.wheels == True:
+            surface.blit(self.wheel_image, left_wheel_rect)
+            surface.blit(self.right_wheel_image, right_wheel_rect)
+
+        if config.battery == True:
+            surface.blit(self.battery_image, battery_rect)
+
+        if config.front_sensor == True:
+            surface.blit(self.sensor_image, sensor_rect)
         

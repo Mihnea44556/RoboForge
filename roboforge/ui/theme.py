@@ -46,3 +46,6 @@ SHADOW_OFFSET = (4, 8)
 
 #Graphics
 GRAPHICS_DIR = Path(__file__).resolve().parent.parent / "assets" / "graphics"
+
+#Navigation bar
+NAV_HEIGHT = 72

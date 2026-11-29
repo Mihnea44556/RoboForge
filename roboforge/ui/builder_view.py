@@ -13,17 +13,25 @@ class BuilderView:
         self.properties_small_font = pygame.font.Font(str(theme.FONT_BODY), theme.FONT_SMALL)
         self.popup_font = pygame.font.Font(str(theme.FONT_BODY), 13)
 
+        # main panels
         self.components_panel = Panel(pygame.Rect(self.rect.x + 20,
-                                      self.rect.y + 80, 290, self.rect.height - 120),
+                                      self.rect.y + 24, 290, self.rect.height - 48),
                                       "Components", None, None, None, True, theme.PRIMARY)
-        self.properties_panel = Panel(pygame.Rect(self.rect.right - 280, self.rect.y + 80,
-                                                  260, self.rect.height - 120),
+
+        self.properties_panel = Panel(pygame.Rect(self.rect.right - 280,
+                                                  self.rect.y + 24, 260, 420),
                                       "Properties", None, None, None, True, theme.PRIMARY)
-        self.workspace_panel = Panel(pygame.Rect(self.components_panel.rect.right + 20,self.rect.y + 80,
+
+        self.workspace_panel = Panel(pygame.Rect(self.components_panel.rect.right + 20,
+                                                 self.rect.y + 24,
                                                  self.properties_panel.rect.left -
                                                  self.components_panel.rect.right - 40,
-                                                 rect.height - 120),
+                                                 self.rect.height - 48),
                                      "Robot Workspace", None, None, None, True, theme.PRIMARY)
+        self.motor_panel = Panel(pygame.Rect(self.properties_panel.rect.x,
+                                             self.properties_panel.rect.bottom + 20,
+                                             self.properties_panel.rect.width, 240),
+                                 "Motor Settings", None, None, None, True, theme.PRIMARY)
 
         card_x = self.components_panel.rect.x + 18
         card_y = self.components_panel.rect.y + 80
@@ -68,8 +76,8 @@ class BuilderView:
         self.battery_image = pygame.transform.smoothscale(self.battery_image, (115, 85))
         self.sensor_image = pygame.transform.smoothscale(self.sensor_image, (100, 60))
 
-        self.motor_slider_rect = pygame.Rect(self.properties_panel.rect.x + 20,
-                                             self.properties_panel.rect.y + 480, 220, 10)
+        self.motor_slider_rect = pygame.Rect(self.motor_panel.rect.x + 20,
+                                             self.motor_panel.rect.y + 140, 220, 10)
         self.motor_is_modified = False
 
         self.dragged_component = None
@@ -239,7 +247,7 @@ class BuilderView:
         self.components_panel.draw(surface)
         self.workspace_panel.draw(surface)
         self.properties_panel.draw(surface)
-
+        self.motor_panel.draw(surface)
         self.chassis_card.draw(surface, True,
                                self.selected_component == "Chassis")
         self.wheels_card.draw(surface, config.wheels,
@@ -396,6 +404,11 @@ class BuilderView:
     
     def _draw_motor_power(self, surface: pygame.Surface, config) -> None:
 
+        #info on what you can adjust
+        text = self.properties_small_font.render("Adjust motor strength", True, theme.TEXT_ON_BEIGE)
+        surface.blit(text, (self.motor_panel.rect.x + 20, self.motor_panel.rect.y + 70))
+
+        #slider title
         text = self.properties_font.render("Motor Power", True, theme.TEXT_ON_BEIGE)
         surface.blit(text, (self.motor_slider_rect.x, self.motor_slider_rect.y - 45))
         text = self.properties_small_font.render(str(round(config.motor_power, 1)) + "x",

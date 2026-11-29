@@ -217,6 +217,7 @@ class ComponentCard:
         self.description_font = pygame.font.Font(str(theme.FONT_BODY), theme.FONT_SMALL)
                                                  
         self.is_hovered = False
+        self.image = None
 
     def draw(self, surface: pygame.Surface, installed: bool, selected: bool = False) -> None:
 
@@ -233,28 +234,32 @@ class ComponentCard:
             border_color = theme.SECONDARY_HOVER
         else:
             border_color = theme.BORDER_COLOR
-        
-        pygame.draw.rect(surface, theme.BACKGROUND, self.rect, 0, theme.PANEL_RADIUS)
-        pygame.draw.rect(surface, theme.BORDER_COLOR, self.rect, 1, theme.PANEL_RADIUS)
 
+        pygame.draw.rect(surface, theme.BACKGROUND, self.rect, 0, theme.PANEL_RADIUS)
+        pygame.draw.rect(surface, border_color, self.rect, 2, theme.PANEL_RADIUS)
+
+        # image
+        if self.image != None:
+            image_rect = self.image.get_rect()
+            image_rect.center = (self.rect.x + 38, self.rect.y + 50)
+            surface.blit(self.image, image_rect)
+
+        # name
         name_surface = self.title_font.render(self.name, True, theme.TEXT_ON_BEIGE)
-        x = self.rect.x + theme.PADDING
-        y = self.rect.y + 6
+        x = self.rect.x + 80
+        y = self.rect.y + 12
         surface.blit(name_surface, (x, y))
 
-
+        # description
         description_surface = self.description_font.render(self.description, True, theme.TEXT_ON_BEIGE)
-        x = self.rect.x + theme.PADDING
-        y = self.rect.y + 28
+        x = self.rect.x + 80
+        y = self.rect.y + 36
         surface.blit(description_surface, (x, y))
 
-        status_rect = pygame.Rect(self.rect.x + theme.PADDING, self.rect.y + 52, 112, 20)
-
-        pygame.draw.rect(surface, border_color, self.rect, 2, theme.PANEL_RADIUS)
+        # status
+        status_rect = pygame.Rect(self.rect.x + 80, self.rect.y + 68, 112, 22)
         pygame.draw.rect(surface, status_color, status_rect, 0, 8)
-
         status_surface = self.description_font.render(status_text, True, theme.TEXT_ON_BLUE)
-        
         text_rect = status_surface.get_rect()
         text_rect.center = status_rect.center
 

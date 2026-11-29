@@ -14,7 +14,7 @@ class BuilderView:
         self.popup_font = pygame.font.Font(str(theme.FONT_BODY), 13)
 
         self.components_panel = Panel(pygame.Rect(self.rect.x + 20,
-                                      self.rect.y + 80, 240, self.rect.height - 120),
+                                      self.rect.y + 80, 290, self.rect.height - 120),
                                       "Components", None, None, None, True, theme.PRIMARY)
         self.properties_panel = Panel(pygame.Rect(self.rect.right - 280, self.rect.y + 80,
                                                   260, self.rect.height - 120),
@@ -35,13 +35,13 @@ class BuilderView:
         self.remove_button = Button(pygame.Rect(button_x + 115, button_y, 105, 42), "Remove",
                                     theme.PRIMARY, theme.PRIMARY_HOVER, theme.TEXT_ON_BLUE)
 
-        self.chassis_card = ComponentCard(pygame.Rect(card_x, card_y, 204, 85),
+        self.chassis_card = ComponentCard(pygame.Rect(card_x, card_y, 254, 100),
                                           "Chassis", "Robot base frame")
-        self.wheels_card = ComponentCard(pygame.Rect(card_x, card_y + 100, 204, 85),
+        self.wheels_card = ComponentCard(pygame.Rect(card_x, card_y + 115, 254, 100),
                                          "Wheels", "Movement system")
-        self.battery_card = ComponentCard(pygame.Rect(card_x, card_y + 200, 204, 85),
+        self.battery_card = ComponentCard(pygame.Rect(card_x, card_y + 230, 254, 100),
                                           "Battery", "Power supply")
-        self.sensor_card = ComponentCard(pygame.Rect(card_x, card_y + 300, 204, 85),
+        self.sensor_card = ComponentCard(pygame.Rect(card_x, card_y + 345, 254, 100),
                                          "Front Sensor", "Distance detection")
 
         self.info_button = Button(pygame.Rect(self.properties_panel.rect.x + 20,
@@ -59,14 +59,11 @@ class BuilderView:
         self.popup_overlay.fill((22, 39, 78, 120))
 
         self.chassis_image = pygame.image.load(str(theme.GRAPHICS_DIR / "chassis.png")).convert_alpha()
-
         self.wheel_image = pygame.image.load(str(theme.GRAPHICS_DIR / "wheel_side_view.png")).convert_alpha()
         self.wheel_image = pygame.transform.rotozoom(self.wheel_image, -4, 0.145)
         self.right_wheel_image = pygame.transform.flip(self.wheel_image, True, False)
-
         self.battery_image = pygame.image.load(str(theme.GRAPHICS_DIR / "battery.png")).convert_alpha()
         self.sensor_image = pygame.image.load(str(theme.GRAPHICS_DIR / "front_sensor.png")).convert_alpha()
-
         self.chassis_image = pygame.transform.smoothscale(self.chassis_image, (270, 200))
         self.battery_image = pygame.transform.smoothscale(self.battery_image, (115, 85))
         self.sensor_image = pygame.transform.smoothscale(self.sensor_image, (100, 60))
@@ -74,6 +71,21 @@ class BuilderView:
         self.motor_slider_rect = pygame.Rect(self.properties_panel.rect.x + 20,
                                              self.properties_panel.rect.y + 480, 220, 10)
         self.motor_is_modified = False
+
+        self.dragged_component = None
+        self.drag_start_pos = (0, 0)
+        self.drag_active = False
+
+        # small images for components on the left
+        self.chassis_small = pygame.transform.smoothscale(self.chassis_image, (42, 32))
+        self.wheel_front_image = pygame.image.load(str(theme.GRAPHICS_DIR / "wheel.png")).convert_alpha()
+        self.wheel_front_image = pygame.transform.smoothscale(self.wheel_front_image, (42, 42))
+        self.battery_small = pygame.transform.smoothscale(self.battery_image, (42, 32))
+        self.sensor_small = pygame.transform.smoothscale(self.sensor_image, (42, 26))
+        self.chassis_card.image = self.chassis_small
+        self.wheels_card.image = self.wheel_front_image
+        self.battery_card.image = self.battery_small
+        self.sensor_card.image = self.sensor_small
 
     def handle_event(self, event: pygame.event.Event, config) -> bool:
 
@@ -120,8 +132,57 @@ class BuilderView:
 
         if event.type == pygame.MOUSEBUTTONDOWN:
             if event.button == 1:
+                if self.wheels_card.rect.collidepoint(event.pos):
+                    self.dragged_component = "Wheels"
+                    self.drag_start_pos = event.pos
+
+                elif self.battery_card.rect.collidepoint(event.pos):
+                    self.dragged_component = "Battery"
+                    self.drag_start_pos = event.pos
+
+                elif self.sensor_card.rect.collidepoint(event.pos):
+                    self.dragged_component = "Front Sensor"
+                    self.drag_start_pos = event.pos
+
+        if event.type == pygame.MOUSEMOTION:
+            if self.dragged_component != None:
+                # checking if the drag is beggining or not. chose 8 as limit for drag beggining
+                if abs(event.pos[0] - self.drag_start_pos[0]) > 8:
+                    self.drag_active = True
+
+                if abs(event.pos[1] - self.drag_start_pos[1]) > 8:
+                    self.drag_active = True
+
+        # installing component when mouse no longer active
+        if event.type == pygame.MOUSEBUTTONUP:
+            if event.button == 1:
+                if self.dragged_component != None:
+                    if self.drag_active == True:
+                        component = self.dragged_component
+                        self.dragged_component = None
+                        self.drag_active = False
+                        if self.workspace_panel.rect.collidepoint(event.pos):
+                            if component == "Wheels":
+                                if config.wheels == False:
+                                    config.wheels = True
+                                    return True
+
+                            elif component == "Battery":
+                                if config.battery == False:
+                                    config.battery = True
+                                    return True
+
+                            elif component == "Front Sensor":
+                                if config.front_sensor == False:
+                                    config.front_sensor = True
+                                    return True
+                        return False
+                    self.dragged_component = None
+                    self.drag_active = False
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            if event.button == 1:
                 chassis_rect, left_wheel_rect, right_wheel_rect, battery_rect, sensor_rect =self._get_robot_rects()
-                
+
                 if config.front_sensor == True:
                     if sensor_rect.collidepoint(event.pos):
                         self.selected_component = "Front Sensor"
@@ -217,6 +278,18 @@ class BuilderView:
         self.info_button.draw(surface)
         self._draw_motor_power(surface, config)
         self._draw_robot(surface, config)
+
+        # draw component while dragging
+        if self.drag_active == True:
+            if self.dragged_component == "Wheels":
+                image = self.wheel_image
+            elif self.dragged_component == "Battery":
+                image = self.battery_image
+            elif self.dragged_component == "Front Sensor":
+                image = self.sensor_image
+            image_rect = image.get_rect()
+            image_rect.center = pygame.mouse.get_pos()
+            surface.blit(image, image_rect)
 
         if self.popup_open:
             self._draw_popup(surface)

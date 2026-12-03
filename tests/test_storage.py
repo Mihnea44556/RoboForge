@@ -1,0 +1,35 @@
+import json
+
+import pytest
+
+from roboforge.core.models import RobotConfig
+from roboforge.core.storage import load_project, save_project
+
+
+def test_project_round_trip(tmp_path):
+    path = tmp_path / "robot.json"
+    config = RobotConfig(name="Test", front_sensor=False, motor_power=1.2)
+    program = [{"op": "DRIVE", "power": 0.7, "duration": 0.5}]
+    save_project(path, config, program)
+    assert load_project(path) == (config, program)
+
+
+@pytest.mark.parametrize("contents", ["{", '{"schema_version": true}', '{"extra": NaN}'])
+def test_invalid_file(tmp_path, contents):
+    path = tmp_path / "invalid.json"
+    path.write_text(contents, encoding="utf-8")
+    with pytest.raises(ValueError, match="Could not load"):
+        load_project(path)
+
+
+def test_missing_file(tmp_path):
+    with pytest.raises(ValueError, match="Could not load"):
+        load_project(tmp_path / "missing.json")
+
+
+def test_failed_save_keeps_previous_file(tmp_path):
+    path = tmp_path / "robot.json"
+    save_project(path, RobotConfig(), [])
+    with pytest.raises(ValueError):
+        save_project(path, RobotConfig(), [{"op": "JUMP"}])
+    assert json.loads(path.read_text(encoding="utf-8"))["program"] == []

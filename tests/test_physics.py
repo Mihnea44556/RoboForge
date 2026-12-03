@@ -1,11 +1,13 @@
 import pytest
+import math
 
 from roboforge.core.models import RobotConfig
 from roboforge.core.physics_engine import FIXED_DT, PhysicsEngine
+import roboforge.core.physics_engine as physics_module
 
 @pytest.fixture
 def empty_level():
-    """Provide an isolated world without obstacles or a goal."""
+    """Provide an isolated world without obstacles or a goal"""
     return {
         "size": (900.0, 540.0),
         "robot_start": (140.0, 270.0),
@@ -15,7 +17,7 @@ def empty_level():
     }
 
 def advance(engine, steps=30):
-    """Advance a deterministic number of fixed physics steps."""
+    """Advance a deterministic number of fixed physics steps"""
     for _ in range(steps):
         engine.step(FIXED_DT)
 
@@ -55,7 +57,7 @@ def test_drive_moves_in_expected_direction(empty_level, drive):
 
     robot = engine.get_snapshot()["robot"]
 
-    # Multiplying by the command sign checks forward and reverse.
+    # Multiplying by the command sign checks forward and reverse
     assert (robot["position"][0] - initial_x) * drive > 0.0
     assert robot["velocity"][0] * drive > 0.0
 
@@ -110,7 +112,7 @@ def test_motor_power_increases_acceleration(empty_level):
     weak_engine.set_controls(1.0, 0.0)
     strong_engine.set_controls(1.0, 0.0)
 
-    # Keep the run short to avoid speed limits masking acceleration.
+    # Keep the run short to avoid speed limits masking acceleration
     advance(weak_engine, steps=10)
     advance(strong_engine, steps=10)
 
@@ -135,7 +137,7 @@ def test_reset_restores_pose_and_clears_controls(empty_level):
     assert robot["velocity"] == pytest.approx((0.0, 0.0))
     assert robot["angular_velocity"] == pytest.approx(0.0)
 
-    # Old commands must not restart movement after reset.
+    # Old commands must not restart movement after reset
     advance(engine)
     robot = engine.get_snapshot()["robot"]
 
@@ -170,3 +172,165 @@ def test_snapshot_is_independent_of_engine_state(empty_level):
 
     assert current["robot"]["position"] == pytest.approx((140.0, 270.0))
     assert current["config"]["battery"] is True
+
+def test_robot_cannot_cross_boundary_wall(empty_level):
+    empty_level["robot_start"] = (820.0, 270.0)
+    engine = PhysicsEngine(RobotConfig(), empty_level)
+    engine.set_controls(1.0, 0.0)
+
+    for _ in range(360):
+        engine.step(FIXED_DT)
+        vertices = engine.get_snapshot()["robot"]["vertices"]
+
+        # Right wall's inner surface is at x = 890
+        # Allow a small amount of solver penetration
+        assert max(x for x, y in vertices) <= 892.0
+
+    assert engine.get_snapshot()["robot"]["position"][0] > 820.0
+
+
+def test_robot_collides_with_static_obstacle(empty_level):
+    empty_level["obstacles"] = (
+        ((260.0, 270.0), (40.0, 120.0)),
+    )
+    engine = PhysicsEngine(RobotConfig(), empty_level)
+    initial_obstacles = engine.get_snapshot()["obstacles"]
+    engine.set_controls(1.0, 0.0)
+
+    for _ in range(360):
+        engine.step(FIXED_DT)
+        vertices = engine.get_snapshot()["robot"]["vertices"]
+
+        # The obstacle's left edge is x = 240
+        assert max(x for x, y in vertices) <= 242.0
+
+    snapshot = engine.get_snapshot()
+    assert snapshot["robot"]["position"][0] > 140.0
+    assert snapshot["obstacles"] == initial_obstacles
+
+def test_sensor_reports_known_distance(empty_level):
+    empty_level["obstacles"] = (
+        ((260.0, 270.0), (40.0, 80.0)),
+    )
+    engine = PhysicsEngine(RobotConfig(), empty_level)
+
+    # Robot front: 140 + 26 = 166
+    # Obstacle front-facing edge: 260 - 20 = 240
+    assert engine.sense_front() == pytest.approx(74.0, abs=0.1)
+
+def test_sensor_respects_maximum_range(empty_level):
+    empty_level["obstacles"] = (
+        ((260.0, 270.0), (40.0, 80.0)),
+    )
+    engine = PhysicsEngine(RobotConfig(), empty_level)
+
+    assert engine.sense_front(max_distance=50.0) is None
+    assert engine.sense_front(max_distance=100.0) == pytest.approx(
+        74.0, abs=0.1
+    )
+
+def test_clear_sensor_ignores_robot_itself(empty_level):
+    engine = PhysicsEngine(RobotConfig(), empty_level)
+
+    # Boundary walls are outside the default sensor range
+    assert engine.sense_front() is None
+
+def test_sensor_follows_robot_orientation(empty_level):
+    empty_level["robot_angle"] = math.pi / 2
+    empty_level["obstacles"] = (
+        ((140.0, 390.0), (80.0, 40.0)),
+    )
+    engine = PhysicsEngine(RobotConfig(), empty_level)
+
+    # Facing downward: front y = 296, obstacle top y = 370
+    assert engine.sense_front() == pytest.approx(74.0, abs=0.1)
+
+def test_missing_sensor_returns_none(empty_level):
+    empty_level["obstacles"] = (
+        ((260.0, 270.0), (40.0, 80.0)),
+    )
+    engine = PhysicsEngine(
+        RobotConfig(front_sensor=False),
+        empty_level,
+    )
+
+    assert engine.sense_front() is None
+
+def test_sensor_ignores_goal_region(empty_level):
+    empty_level["goal"] = ((220.0, 270.0), (40.0, 80.0))
+    engine = PhysicsEngine(RobotConfig(), empty_level)
+
+    assert engine.sense_front() is None
+
+def test_goal_requires_actual_robot_overlap(empty_level):
+    empty_level["goal"] = ((260.0, 270.0), (40.0, 80.0))
+    engine = PhysicsEngine(RobotConfig(), empty_level)
+
+    assert engine.goal_reached() is False
+
+    engine.set_controls(1.0, 0.0)
+
+    for _ in range(360):
+        engine.step(FIXED_DT)
+        if engine.goal_reached():
+            break
+    else:
+        pytest.fail("Robot never reached the goal")
+
+    # Goal left edge is 240. The robot's center can remain outside
+    # while its front overlaps, so checking only the center is wrong
+    robot = engine.get_snapshot()["robot"]
+    assert robot["position"][0] < 240.0
+    assert max(x for x, y in robot["vertices"]) >= 240.0
+
+    # A sensor goal must not prevent the robot from driving through
+    advance(engine, steps=240)
+    assert engine.get_snapshot()["robot"]["position"][0] > 306.0
+    assert engine.goal_reached() is False
+
+    engine.reset()
+    assert engine.goal_reached() is False
+
+def test_level_without_goal_reports_false(empty_level):
+    engine = PhysicsEngine(RobotConfig(), empty_level)
+
+    assert engine.goal_reached() is False
+
+@pytest.mark.parametrize(
+    "drive, turn",
+    [
+        (1.0, 0.0),
+        (-1.0, 0.0),
+        (0.0, 1.0),
+        (0.0, -1.0),
+        (1.0, 1.0),
+    ],
+)
+def test_speed_limits_and_finite_state(empty_level, monkeypatch, drive, turn):
+    # Lower the limits so the test actually exercises the limiter
+    # Default damping may prevent the robot reaching normal limits
+    monkeypatch.setattr(physics_module, "MAX_LINEAR_SPEED", 30.0)
+    monkeypatch.setattr(physics_module, "MAX_ANGULAR_SPEED", 0.5)
+
+    engine = PhysicsEngine(RobotConfig(), empty_level)
+    engine.set_controls(drive, turn)
+
+    for _ in range(240):
+        engine.step(FIXED_DT)
+        robot = engine.get_snapshot()["robot"]
+        speed = math.hypot(*robot["velocity"])
+
+        values = (
+            *robot["position"],
+            *robot["velocity"],
+            robot["angle"],
+            robot["angular_velocity"],
+        )
+        assert all(math.isfinite(value) for value in values)
+        assert speed <= 30.0 + 1e-6
+        assert abs(robot["angular_velocity"]) <= 0.5 + 1e-6
+
+    if drive != 0.0:
+        assert speed == pytest.approx(30.0)
+    if turn != 0.0:
+        assert abs(robot["angular_velocity"]) == pytest.approx(0.5)

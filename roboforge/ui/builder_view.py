@@ -1,6 +1,6 @@
 import pygame
 from roboforge.ui import theme
-from roboforge.ui.widgets import Panel, Button, ComponentCard
+from roboforge.ui.widgets import Panel, Button, ComponentCard, Popup
 from roboforge.ui.component_info import COMPONENT_INFO
 
 
@@ -56,15 +56,9 @@ class BuilderView:
                                               self.properties_panel.rect.y + 245, 220, 42),
                                               "Component Info")
 
-        self.popup_open = False
-
-        self.info_popup = Panel(pygame.Rect(self.rect.centerx - 390, self.rect.centery - 320, 780, 640),
-                                "Component Info", None, None, None, True, theme.PRIMARY)
-        self.close_popup_button = Button(pygame.Rect(self.info_popup.rect.right - 52,
-                                                      self.info_popup.rect.y + 10, 36, 32), "X")
-
-        self.popup_overlay = pygame.Surface(self.rect.size, pygame.SRCALPHA)
-        self.popup_overlay.fill((22, 39, 78, 120))
+        # component info
+        self.popup = Popup(pygame.Rect(self.rect.centerx - 390, self.rect.centery - 320, 780, 640),
+                           "Component Info")
 
         self.chassis_image = pygame.image.load(str(theme.GRAPHICS_DIR / "chassis.png")).convert_alpha()
         self.wheel_image = pygame.image.load(str(theme.GRAPHICS_DIR / "wheel_side_view.png")).convert_alpha()
@@ -97,13 +91,8 @@ class BuilderView:
 
     def handle_event(self, event: pygame.event.Event, config) -> bool:
 
-        if self.popup_open == True:
-            if self.close_popup_button.handle_event(event):
-                self.popup_open = False
-
-            if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_ESCAPE:
-                    self.popup_open = False
+        if self.popup.is_open == True:
+            self.popup.handle_event(event)
             return False
 
         if event.type == pygame.MOUSEBUTTONDOWN:
@@ -135,7 +124,7 @@ class BuilderView:
             self.selected_component = "Front Sensor"
 
         if self.info_button.handle_event(event):
-            self.popup_open = True
+            self.popup.show()
             return False
 
         if event.type == pygame.MOUSEBUTTONDOWN:
@@ -225,6 +214,7 @@ class BuilderView:
                 if not config.front_sensor:
                     config.front_sensor = True
                     return True
+                
         if self.remove_button.handle_event(event):
             if self.selected_component == "Wheels":
                 if config.wheels == True:
@@ -299,9 +289,8 @@ class BuilderView:
             image_rect.center = pygame.mouse.get_pos()
             surface.blit(image, image_rect)
 
-        if self.popup_open:
+        if self.popup.is_open == True:
             self._draw_popup(surface)
-
 
     def _draw_properties(self, surface: pygame.Surface, config) -> None:
         if self.selected_component == "Chassis":
@@ -345,32 +334,23 @@ class BuilderView:
         surface.blit(status_surface, text_rect)
 
     def _draw_popup(self, surface: pygame.Surface) -> None:
-        surface.blit(self.popup_overlay, self.rect.topleft)
-
-        self.info_popup.draw(surface)
-        self.close_popup_button.draw(surface)
-
+        self.popup.draw(surface)
         info = COMPONENT_INFO[self.selected_component]
 
-        x = self.info_popup.rect.x + 35
-        y = self.info_popup.rect.y + 75
+        x = self.popup.panel.rect.x + 35
+        y = self.popup.panel.rect.y + 75
 
         name_surface = self.properties_font.render(self.selected_component, True, theme.TEXT_ON_BEIGE)
         surface.blit(name_surface, (x, y))
-
         y += 38
-
         for section in info:
             title_surface = self.properties_font.render(section, True, theme.PRIMARY)
             surface.blit(title_surface, (x, y))
-
             y += 27
-
             for line in info[section]:
                 text_surface = self.popup_font.render(line, True, theme.TEXT_ON_BEIGE)
                 surface.blit(text_surface, (x, y))
                 y += 21
-
             y += 9
 
     def _draw_robot(self, surface: pygame.Surface, config) -> None:
@@ -395,7 +375,6 @@ class BuilderView:
             position = self.motor_slider_rect.width
 
         new_power = round(0.5 + position / self.motor_slider_rect.width, 1)
-
         if new_power != config.motor_power:
             config.motor_power = new_power
             return True
@@ -421,13 +400,11 @@ class BuilderView:
                                            self.motor_slider_rect.width)
         blue_bar = pygame.Rect(self.motor_slider_rect.x, self.motor_slider_rect.y,
                                x - self.motor_slider_rect.x, 10)
-
         pygame.draw.rect(surface, theme.PRIMARY, blue_bar, 0, 5)
         pygame.draw.circle(surface, theme.SECONDARY,
                            (x, self.motor_slider_rect.centery), 11)
         pygame.draw.circle(surface, theme.PRIMARY,
                            (x, self.motor_slider_rect.centery), 11, 2)
-
         text = self.properties_small_font.render("0.5", True, theme.TEXT_ON_BEIGE)
         surface.blit(text, (self.motor_slider_rect.x, self.motor_slider_rect.y + 25))
         text = self.properties_small_font.render("1.5", True, theme.TEXT_ON_BEIGE)

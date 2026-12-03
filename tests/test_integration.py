@@ -64,3 +64,39 @@ def test_navigation_and_demo_render(app):
         app.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=target.center))
         assert app.page == page
         app.draw()
+
+
+def click(app, rect):
+    for event_type in (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP):
+        app.handle_event(pygame.event.Event(event_type, button=1, pos=rect.center))
+
+
+def test_editor_adds_edits_reorders_and_locks_blocks(app):
+    app.page = "Programming"
+    click(app, app.editor.palette["DRIVE"].rect)
+    click(app, app.editor.palette["IF_OBSTACLE"].rect)
+    click(app, app.editor.properties["power-"].rect)
+    assert app.program[1]["then"]["power"] == 0.75
+    click(app, app.editor.sequence["up"].rect)
+    assert [block["op"] for block in app.program] == ["IF_OBSTACLE", "DRIVE"]
+    app.playback("Run")
+    click(app, app.editor.sequence["delete"].rect)
+    assert len(app.program) == 2
+    app.playback("Pause")
+    click(app, app.editor.sequence["delete"].rect)
+    assert app.program == [{"op": "DRIVE", "power": 0.8, "duration": 1.0}]
+    assert app.runner.state == State.IDLE
+
+
+def test_sensor_hits_crate_and_goal_stops_playback(app):
+    app.engine.robot_body.position = (300, 230)
+    assert app.engine.sense_front(90) == pytest.approx(44)
+    assert app.engine.sense_front(30) is None
+
+    app.program = [DRIVE]
+    app.playback("Run")
+    app.engine.robot_body.position = (800, 230)
+    app.advance(2 * FIXED_DT)
+    assert app.goal
+    assert app.runner.state == State.PAUSED
+    assert app.runner.elapsed == pytest.approx(FIXED_DT)

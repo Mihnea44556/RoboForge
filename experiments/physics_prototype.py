@@ -67,6 +67,10 @@ def main():
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     running = False
+                elif event.type == pygame.KEYDOWN:
+                    if event.key == pygame.K_r:
+                        engine.reset()
+                        accumulator = 0.0
 
             if not running:
                 break
@@ -79,6 +83,9 @@ def main():
                 engine.step(FIXED_DT)
                 accumulator -= FIXED_DT
 
+            distance = engine.sense_front()
+            sensor_text = "clear" if distance is None else f"{distance:.1f}"
+            pygame.display.set_caption(f"Physics Prototype | Front: {sensor_text}")
             draw_world(display_window, engine.get_snapshot())
             pygame.display.flip()
     finally:

@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "level_id": "default",
+  "robot": {
+    "name": "Scout-01",
+    "wheels": true,
+    "battery": true,
+    "front_sensor": true,
+    "motor_power": 1
+  },
+  "program": [
+    {
+      "op": "DRIVE",
+      "power": 0.8,
+      "duration": 1.1
+    },
+    {
+      "op": "IF_OBSTACLE",
+      "distance": 115,
+      "then": {
+        "op": "TURN_LEFT",
+        "power": 0.65,
+        "duration": 0.65
+      },
+      "else": {
+        "op": "DRIVE",
+        "power": 0.55,
+        "duration": 0.35
+      }
+    },
+    {
+      "op": "DRIVE",
+      "power": 0.55,
+      "duration": 0.7
+    }
+  ]
+}

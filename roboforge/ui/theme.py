@@ -1,35 +1,35 @@
 from pathlib import Path
 
-# Background colors
+# background colors
 BACKGROUND = (250, 241, 220)
 PANEL_BACKGROUND = (255, 249, 235)
 
-# Accent colors
+# accent colors
 PRIMARY = (38, 79, 160)
 SECONDARY = (255, 211, 77)
 PRIMARY_HOVER = (28, 61, 135)
 SECONDARY_HOVER = (245, 190, 48)
 
-# Text and Header
+# text and header
 TEXT_ON_BEIGE = (22, 39, 78)
 TEXT_ON_BLUE = (255, 252, 245)
 PANEL_HEADER_HEIGHT = 52
 
-# Status colors
+# status colors
 SUCCESS = (56, 176, 23)
 ERROR = (218, 91, 91)
 
-# Other colors
+# other colors
 BORDER_COLOR = (205, 208, 215)
 SELECTED_COLOR = (205, 221, 250)
 BUTTON_COLOR = (190, 190, 190)
 
-# Layout constants
+# layout constants
 PADDING = 16
 PANEL_RADIUS = 12
 BUTTON_RADIUS = 8
 
-# Font related
+# font related
 FONT_SMALL = 14
 FONT_MEDIUM = 18
 FONT_LARGE = 24
@@ -39,13 +39,21 @@ FONT_BRAND = FONT_DIR / "Sora-ExtraBold.ttf"
 FONT_BODY = FONT_DIR / "JetBrainsMono-Regular.ttf"
 FONT_BODY_MEDIUM = FONT_DIR / "JetBrainsMono-Medium.ttf"
 
-# Handling shadows
+# handling shadows
 SHADOW_BLUR = 12
 SHADOW_COLOR = (26, 46, 82, 100)
 SHADOW_OFFSET = (4, 8)
 
-#Graphics
+# graphics
 GRAPHICS_DIR = Path(__file__).resolve().parent.parent / "assets" / "graphics"
 
-#Navigation bar
+# navigation bar
 NAV_HEIGHT = 72
+
+# notification colors
+NOTIFICATION_ERROR = (180, 37, 55)
+NOTIFICATION_WARNING = (175, 130, 35)
+NOTIFICATION_ROBOT_ERROR = (255, 175, 175, 255)
+NOTIFICATION_ROBOT_SUCCESS = (175, 255, 175, 255)
+NOTIFICATION_ROBOT_WARNING = (255, 230, 180, 255)
+NOTIFICATION_ROBOT_INFO = (190, 220, 255, 255)

@@ -5,6 +5,7 @@ from math import isfinite
 import pymunk
 
 from roboforge.core.models import RobotConfig
+from roboforge.core.levels import DEFAULT_LEVEL
 
 
 FIXED_DT = 1.0 / 120.0
@@ -17,18 +18,6 @@ MAX_LINEAR_SPEED = 250.0
 MAX_ANGULAR_SPEED = 3.0
 CONTACT_FRICTION = 0.7
 WALL_RADIUS = 5.0
-
-DEFAULT_LEVEL = {
-    "size": (900.0, 540.0),
-    "robot_start": (140.0, 270.0),
-    "robot_angle": 0.0,
-    "obstacles": (
-        ((380.0, 200.0), (80.0, 60.0)),
-        ((600.0, 270.0), (20.0, 240.0)),
-    ),
-    "goal": ((800.0, 440.0), (100.0, 100.0)),
-}
-
 
 class PhysicsEngine:
     """Manage physics independently of keyboard input and rendering"""

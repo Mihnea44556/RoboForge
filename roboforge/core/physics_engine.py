@@ -40,6 +40,8 @@ class PhysicsEngine:
         self._walls = []
         self._obstacles = []
         self._crates = {}
+        self._crate_images = {}
+        self._crate_sizes = {}
         self._held_crate_id = None
         self._grip_constraints = ()
         self._goal_shape = None
@@ -70,6 +72,7 @@ class PhysicsEngine:
             ((inset, inset), (inset, height - inset)),
             ((width - inset, inset), (width - inset, height - inset)),
         )
+        wall_endpoints = self._level.get("walls", wall_endpoints)
 
         for start, end in wall_endpoints:
             wall = pymunk.Segment(self._space.static_body, start, end, WALL_RADIUS)
@@ -124,6 +127,8 @@ class PhysicsEngine:
             shape.friction = CONTACT_FRICTION
             shape.elasticity = 0.0
 
+            self._crate_images[crate_id] = crate.get("image")
+            self._crate_sizes[crate_id] = tuple(size)
             self._space.add(body, shape)
             self._crates[crate_id] = shape
 
@@ -319,6 +324,7 @@ class PhysicsEngine:
 
         return {
             "world_size": tuple(self._level["size"]),
+            "background": self._level.get("background"),
             "config": {
                 "name": self.config.name,
                 "wheels": self.config.wheels,
@@ -353,6 +359,8 @@ class PhysicsEngine:
                     "velocity": tuple(shape.body.velocity),
                     "angular_velocity": shape.body.angular_velocity,
                     "vertices": self._polygon_vertices(shape),
+                    "image": self._crate_images[crate_id],
+                    "size": self._crate_sizes[crate_id],
                 }
                 for crate_id, shape in self._crates.items()
             ),

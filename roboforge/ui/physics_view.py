@@ -14,6 +14,8 @@ GOAL_REACHED_COLOR = (60, 200, 90)
 TEXT_COLOR = (235, 235, 235)
 CRATE_COLOR = (190, 140, 70)
 GRAPHICS_DIR = Path(__file__).resolve().parent.parent / "assets" / "graphics"
+MAPS_DIR = Path(__file__).resolve().parent.parent / "assets" / "maps"
+
 ROBOT_ART_SCALE = 4
 ROBOT_CANVAS_SIZE = (144, 88)
 
@@ -31,6 +33,12 @@ class PhysicsView:
         self._robot_assets = None
         self._robot_image = None
         self._robot_image_key = None
+        self._background_name = None
+        self._background_image = None
+        self._background_scaled = None
+        self._background_size = None
+        self._crate_images = {}
+        self._scaled_crate_images = {}
 
     def _update_transform(self, world_size) -> None:
         """Fit and center the world while preserving its proportions"""
@@ -185,6 +193,35 @@ class PhysicsView:
 
         return canvas
 
+    def _draw_map_image(self, surface, snapshot) -> None:
+        """Draw the map artwork using the same transform as physical objects"""
+        name = snapshot["background"]
+
+        if name != self._background_name:
+            self._background_image = pygame.image.load(
+                str(MAPS_DIR / name)
+            ).convert_alpha()
+            self._background_name = name
+            self._background_scaled = None
+
+        width, height = snapshot["world_size"]
+        size = (
+            max(1, round(width * self._scale)),
+            max(1, round(height * self._scale))
+        )
+
+        if self._background_scaled is None or size != self._background_size:
+            self._background_scaled = pygame.transform.smoothscale(
+                self._background_image,
+                size
+            )
+            self._background_size = size
+
+        surface.blit(
+            self._background_scaled,
+            self._world_to_screen((0, 0))
+        )
+
     def _draw_robot(self, surface, robot, config, carrying=False) -> None:
         """Rotate the assembled artwork around the physical robot center"""
         if self._robot_assets is None:
@@ -247,7 +284,7 @@ class PhysicsView:
             surface.blit(image, position)
 
     def draw(self, surface: pygame.Surface, engine: PhysicsEngine) -> None:
-        """Draw current state inside the viewport. Return None"""
+        """Draw current state inside the viewport without advancing physics"""
         if self.rect.width <= 0 or self.rect.height <= 0:
             return
 
@@ -259,29 +296,78 @@ class PhysicsView:
 
         try:
             surface.fill(BACKGROUND_COLOR, self.rect)
-            self._draw_background(surface, snapshot["world_size"])
+            has_background = snapshot.get("background") is not None
 
-            if snapshot["goal"] is not None:
-                color = (
-                    GOAL_REACHED_COLOR
-                    if snapshot["goal_reached"]
-                    else GOAL_COLOR
-                )
-                self._draw_polygon(surface, color, snapshot["goal"])
+            if has_background:
+                self._draw_map_image(surface, snapshot)
 
-            for vertices in snapshot["obstacles"]:
-                self._draw_polygon(surface, OBSTACLE_COLOR, vertices)
+                if snapshot["goal_reached"] and snapshot["goal"] is not None:
+                    points = [
+                        self._world_to_screen(vertex)
+                        for vertex in snapshot["goal"]
+                    ]
+                    pygame.draw.polygon(
+                        surface,
+                        GOAL_REACHED_COLOR,
+                        points,
+                        3
+                    )
+            else:
+                self._draw_background(surface, snapshot["world_size"])
+
+                if snapshot["goal"] is not None:
+                    color = (
+                        GOAL_REACHED_COLOR
+                        if snapshot["goal_reached"]
+                        else GOAL_COLOR
+                    )
+                    self._draw_polygon(surface, color, snapshot["goal"])
+
+                for vertices in snapshot["obstacles"]:
+                    self._draw_polygon(surface, OBSTACLE_COLOR, vertices)
+
+                self._draw_walls(surface, snapshot["walls"])
 
             for crate in snapshot.get("crates", ()):
-                self._draw_polygon(surface, CRATE_COLOR, crate["vertices"])
+                name = crate.get("image")
 
-                points = [
-                    self._world_to_screen(vertex)
-                    for vertex in crate["vertices"]
-                ]
-                pygame.draw.polygon(surface, TEXT_COLOR, points, 1)
+                if name is None:
+                    self._draw_polygon(surface, CRATE_COLOR, crate["vertices"])
+                    points = [
+                        self._world_to_screen(vertex)
+                        for vertex in crate["vertices"]
+                    ]
+                    pygame.draw.polygon(surface, TEXT_COLOR, points, 1)
+                    continue
 
-            self._draw_walls(surface, snapshot["walls"])
+                if name not in self._crate_images:
+                    image = pygame.image.load(
+                        str(MAPS_DIR / name)
+                    ).convert_alpha()
+                    bounds = image.get_bounding_rect()
+                    self._crate_images[name] = image.subsurface(bounds).copy()
+
+                size = (
+                    max(1, round(crate["size"][0] * self._scale)),
+                    max(1, round(crate["size"][1] * self._scale))
+                )
+                key = (name, size)
+
+                if key not in self._scaled_crate_images:
+                    self._scaled_crate_images[key] = pygame.transform.smoothscale(
+                        self._crate_images[name],
+                        size
+                    )
+
+                image = pygame.transform.rotate(
+                    self._scaled_crate_images[key],
+                    -math.degrees(crate["angle"])
+                )
+                rect = image.get_rect(
+                    center=self._world_to_screen(crate["position"])
+                )
+                surface.blit(image, rect)
+
             self._draw_robot(
                 surface,
                 snapshot["robot"],

@@ -3,6 +3,7 @@ import pygame
 from roboforge.core.models import RobotConfig
 from roboforge.core.physics_engine import FIXED_DT, PhysicsEngine
 from roboforge.ui.physics_view import PhysicsView
+from roboforge.core.levels import TECH_LAB_LEVEL, CITY_LEVEL, GARDEN_LEVEL
 
 def read_manual_controls(keys):
     """Return drive and turn commands from held keys"""
@@ -20,7 +21,10 @@ def read_manual_controls(keys):
 
 def main():
     pygame.init()
-    engine = PhysicsEngine(RobotConfig(gripper=True))
+    engine = PhysicsEngine(
+        RobotConfig(gripper=True),
+        level=CITY_LEVEL,
+    )
     world_size = engine.get_snapshot()["world_size"]
     window_size = tuple(round(value) for value in world_size)
     display_window = pygame.display.set_mode(window_size)

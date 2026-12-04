@@ -97,7 +97,7 @@ class SimulationView:
 
     def _update_mode_buttons(self, playing):
         for mode, button in self.mode_buttons.items():
-            button.enabled = not playing and mode == "Programming"
+            button.enabled = not playing
             if self.control_mode == mode:
                 button.color = theme.SECONDARY
                 button.hover_color = theme.SECONDARY_HOVER
@@ -233,7 +233,7 @@ class SimulationView:
             surface.blit(label, (x, button.rect.centery - label.get_height() // 2))
         hint = "Robot follows your program blocks"
         if self.control_mode == "Keyboard":
-            hint = "WASD / arrows after integration"
+            hint = "WASD / arrows to drive, E to grab"
         label = self.small_font.render(hint, True, theme.TEXT_ON_BEIGE)
         surface.blit(label, (self.mode_panel.rect.centerx - label.get_width() // 2,
                              self.mode_panel.rect.y + 126))

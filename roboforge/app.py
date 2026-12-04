@@ -81,6 +81,21 @@ class RoboForgeApp:
         self.accumulator = 0.0
         self.step_target = None
 
+    def _manual_active(self):
+        return (
+            self.page == "Simulation"
+            and self.simulation.control_mode == "Keyboard"
+            and not self.goal
+            and not self.settings.popup.is_open
+            and not self.notification.is_open
+        )
+
+    def _change_page(self, page):
+        if self.page == "Simulation" and self.simulation.control_mode == "Keyboard":
+            self._pause()
+        self.page = page
+        self.message = ""
+
     def playback(self, action):
         if action == "Reset":
             self.reset_simulation()
@@ -88,7 +103,7 @@ class RoboForgeApp:
         if action == "Pause":
             self._pause()
             return
-        if self.runner.state == State.RUNNING:
+        if self.runner.state == State.RUNNING or self.simulation.control_mode == "Keyboard":
             return
 
         try:
@@ -103,19 +118,28 @@ class RoboForgeApp:
             self.message = "Add blocks in Programming to start."
 
     def advance(self, frame_dt):
-        if self.runner.state != State.RUNNING:
+        manual = self._manual_active()
+        programmed = self.simulation.control_mode == "Programming" and self.runner.state == State.RUNNING
+        if not (manual or programmed):
             return
+        if manual:
+            keys = pygame.key.get_pressed()
+            focused = pygame.key.get_focused()
+            drive = int(keys[pygame.K_w] or keys[pygame.K_UP]) - int(keys[pygame.K_s] or keys[pygame.K_DOWN])
+            turn = int(keys[pygame.K_d] or keys[pygame.K_RIGHT]) - int(keys[pygame.K_a] or keys[pygame.K_LEFT])
+            self.engine.set_controls(drive if focused else 0, turn if focused else 0)
         self.accumulator += min(frame_dt, FIXED_DT * MAX_TICKS)
         for _ in range(MAX_TICKS):
             if self.accumulator + 1e-12 < FIXED_DT:
                 break
-            if not self.runner.update(FIXED_DT, self.engine):
+            if programmed and not self.runner.update(FIXED_DT, self.engine):
                 self.message = self.runner.error
                 self.accumulator = 0.0
                 self.step_target = None
                 break
             self.engine.step(FIXED_DT)
-            self.runner.finish_tick(FIXED_DT, self.engine)
+            if programmed:
+                self.runner.finish_tick(FIXED_DT, self.engine)
             self.accumulator = max(0.0, self.accumulator - FIXED_DT)
 
             if self.engine.goal_reached():
@@ -123,11 +147,11 @@ class RoboForgeApp:
                 self.message = "Goal reached!"
                 self._pause()
                 break
-            if self.runner.state == State.COMPLETED:
+            if programmed and self.runner.state == State.COMPLETED:
                 self.accumulator = 0.0
                 self.step_target = None
                 break
-            if self.runner.index == self.step_target:
+            if programmed and self.runner.index == self.step_target:
                 self._pause()
                 break
 
@@ -155,12 +179,13 @@ class RoboForgeApp:
         if self.notification.handle_event(event):
             return
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and self.settings_rect.collidepoint(event.pos):
+            if self._manual_active():
+                self._pause()
             self.settings.show()
             return
         page = self.nav.handle_event(event)
         if page is not None:
-            self.page = page
-            self.message = ""
+            self._change_page(page)
             return
 
         playing = self.runner.state == State.RUNNING
@@ -170,7 +195,7 @@ class RoboForgeApp:
             if target == "Settings":
                 self.settings.show()
             elif target:
-                self.page = target
+                self._change_page(target)
         elif self.page == "Builder" and not playing:
             if self.notices.builder_event(event, self.builder, self.config) and self.engine.config != self.config:
                 self.reset_simulation()
@@ -178,13 +203,27 @@ class RoboForgeApp:
             if self.notices.programming_event(event, self.editor, self.program):
                 self.reset_simulation()
             if self.editor.page_request is not None:
-                self.page = self.editor.page_request
+                self._change_page(self.editor.page_request)
                 self.editor.page_request = None
         elif self.page == "Simulation":
+            if event.type == pygame.WINDOWFOCUSLOST and self.simulation.control_mode == "Keyboard":
+                self._pause()
+            if event.type == pygame.KEYDOWN and event.key == pygame.K_e and self._manual_active():
+                if self.engine.is_carrying():
+                    self.engine.release()
+                else:
+                    self.engine.try_grab()
+                return
             action = self.simulation.handle_event(event, engine_ready=True, playing=playing)
             if action == "Map changed":
                 self.select_map(self.simulation.selected_map)
+            elif action == "Mode changed":
+                self._pause()
+                self.runner.reset()
+                self.message = ""
             elif action == "Save project":
+                if self._manual_active():
+                    self._pause()
                 self._project_action(action)
                 self.notification.show("Project", self.message, "info")
             elif action is not None:
@@ -218,7 +257,7 @@ class RoboForgeApp:
         elif self.page == "Simulation":
             self.simulation.draw(self.screen, self.engine, self.runner, self.goal)
             self.physics_view.draw(self.screen, self.engine)
-            self._label(self.message or self.runner.error, (340, 785))
+            self._label(self.message or self.runner.error, (340, 781))
         elif self.page == "My Projects":
             self._label("My Projects", (30, 105), title=True)
             self._label(f"Project file  {PROJECT_PATH}", (30, 153))

@@ -157,3 +157,53 @@ def test_select_render_and_restore_map(app, level_id, tmp_path, monkeypatch):
     assert app.engine.get_snapshot()["config"]["gripper"]
     app.playback("Reset")
     assert app.engine.get_snapshot()["robot"]["position"] == LEVELS[level_id]["robot_start"]
+
+
+def test_keyboard_mode_grabs_drives_and_releases(app, monkeypatch):
+    app.page = "Simulation"
+    app.config.gripper = True
+    level = {
+        "size": (400, 300),
+        "robot_start": (100, 150),
+        "obstacles": (),
+        "crates": ({"id": "test", "position": (165, 150), "size": (40, 40), "mass": 3, "angle": 0},),
+    }
+    app.engine = PhysicsEngine(app.config, level)
+    click(app, app.simulation.mode_buttons["Keyboard"].rect)
+    assert app.simulation.control_mode == "Keyboard"
+    grab = pygame.event.Event(pygame.KEYDOWN, key=pygame.K_e)
+    app.handle_event(grab)
+    assert app.engine.get_snapshot()["held_crate_id"] == "test"
+
+    keys = {key: key == pygame.K_w for key in (
+        pygame.K_w, pygame.K_a, pygame.K_s, pygame.K_d,
+        pygame.K_UP, pygame.K_LEFT, pygame.K_DOWN, pygame.K_RIGHT,
+    )}
+    monkeypatch.setattr(pygame.key, "get_pressed", lambda: keys)
+    monkeypatch.setattr(pygame.key, "get_focused", lambda: True)
+    app.advance(6 * FIXED_DT)
+    position = app.engine.get_snapshot()["robot"]["position"]
+    assert position[0] > 100
+    assert app.runner.state == State.IDLE
+    app.handle_event(grab)
+    assert not app.engine.is_carrying()
+
+    click(app, app.simulation.mode_buttons["Programming"].rect)
+    app.advance(6 * FIXED_DT)
+    assert app.engine.get_snapshot()["robot"]["position"] == position
+
+
+def test_simulation_reports_missing_sensor_at_block_entry(app):
+    app.page = "Simulation"
+    app.config.front_sensor = False
+    app.program = [
+        DRIVE,
+        {"op": "IF_OBSTACLE", "distance": 90, "then": DRIVE, "else": DRIVE},
+    ]
+    click(app, app.simulation.buttons["Run"].rect)
+    app.advance(12 * FIXED_DT)
+    assert app.runner.index == 1
+    assert app.runner.state == State.RUNNING
+    app.advance(FIXED_DT)
+    assert app.runner.state == State.ERROR
+    assert "front sensor" in app.runner.error

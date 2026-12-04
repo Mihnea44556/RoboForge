@@ -75,3 +75,34 @@ def test_missing_sensor_stops_before_tick():
 def test_invalid_program(program):
     with pytest.raises(ValueError):
         validate_program(program)
+
+@pytest.mark.parametrize("op,gripper,battery,result,error", [
+    ("GRAB", False, True, False, "gripper"),
+    ("GRAB", True, False, False, "battery"),
+    ("GRAB", True, True, False, "reachable crate"),
+    ("RELEASE", True, True, False, "no crate"),
+    ("RELEASE", True, False, True, ""),
+])
+def test_interaction_result(op, gripper, battery, result, error):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    runner = ProgramRunner([{"op": op}])
+    engine = Mock(config=SimpleNamespace(gripper=gripper, battery=battery))
+    method = engine.try_grab if op == "GRAB" else engine.release
+    method.return_value = result
+    runner.start()
+    assert runner.update(1 / 120, engine) == result
+    assert error in runner.error
+    assert method.call_count == int(gripper and battery or op == "RELEASE")
+    if result:
+        runner.finish_tick(1 / 120, engine)
+        assert runner.state == State.COMPLETED
+    else:
+        assert runner.state == State.ERROR
+        assert runner.index == 0
+
+
+def test_interactions_cannot_be_conditional_branches():
+    with pytest.raises(ValueError):
+        ProgramRunner([{"op": "IF_OBSTACLE", "distance": 50, "then": {"op": "GRAB"}, "else": {"op": "RELEASE"}}])

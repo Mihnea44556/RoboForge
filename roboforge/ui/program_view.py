@@ -1,12 +1,20 @@
 import pygame
 
-from roboforge.core.programming import ATOMIC_OPS, MAX_BLOCKS, OPS
+from roboforge.core.programming import ATOMIC_OPS, INTERACTION_OPS, MAX_BLOCKS, OPS
 from roboforge.ui import theme
 from roboforge.ui.widgets import Button, Panel
 
 
 def atomic_block(op="DRIVE"):
     return {"op": op, "power": 0.8, "duration": 1.0}
+
+
+def new_block(op):
+    if op in INTERACTION_OPS:
+        return {"op": op}
+    if op == "IF_OBSTACLE":
+        return {"op": op, "distance": 90, "then": atomic_block("TURN_LEFT"), "else": atomic_block()}
+    return atomic_block(op)
 
 
 class ProgramView:
@@ -25,6 +33,7 @@ class ProgramView:
         self.movement_rect = pygame.Rect(x + 14, y + 87, 108, 48)
         self.sensors_rect = pygame.Rect(x + 14, y + 155, 108, 48)
         self.all_rect = pygame.Rect(x + 14, y + 223, 108, 48)
+        self.gripper_rect = pygame.Rect(x + 14, y + 291, 108, 48)
         self.selected_category = "All"
         self.palette = {
             op: Button(pygame.Rect(x + 132, y + 91 + i * 60, 130, 46), op)
@@ -72,6 +81,7 @@ class ProgramView:
             "settings": self._load_image("settings.png", (30, 30)),
             "category_wheel": self._load_image("wheel.png", (25, 25)),
             "category_sensor": self._load_image("front_sensor.png", (25, 25)),
+            "category_gripper": self._load_image("gripper_open.png", (25, 25)),
             "category_all": self._load_image("programming.png", (25, 25)),
             "chassis": self._load_image("chassis.png", (44, 37)),
             "wheel": self._load_image("wheel.png", (42, 42)),
@@ -118,9 +128,11 @@ class ProgramView:
         return {**self.properties, **(self.conditional if conditional else {})}
 
     def _visible(self, op):
-        if self.selected_category == "Movement" and op == "IF_OBSTACLE":
+        if self.selected_category == "Movement" and op not in ATOMIC_OPS:
             return False
         if self.selected_category == "Sensors" and op != "IF_OBSTACLE":
+            return False
+        if self.selected_category == "Gripper" and op not in INTERACTION_OPS:
             return False
         return True
 
@@ -152,6 +164,10 @@ class ProgramView:
                 return False
             if self.sensors_rect.collidepoint(event.pos):
                 self.selected_category = "Sensors"
+                self._update_palette()
+                return False
+            if self.gripper_rect.collidepoint(event.pos):
+                self.selected_category = "Gripper"
                 self._update_palette()
                 return False
             if self.all_rect.collidepoint(event.pos):
@@ -187,9 +203,7 @@ class ProgramView:
                     self.dragged_op = None
                     self.drag_active = False
                     if self.drop_rect.collidepoint(event.pos) and len(program) < MAX_BLOCKS:
-                        block = atomic_block(op)
-                        if op == "IF_OBSTACLE":
-                            block = {"op": op, "distance": 90, "then": atomic_block("TURN_LEFT"), "else": atomic_block()}
+                        block = new_block(op)
                         index = self.offset + (event.pos[1] - self.rows[0].y + 24) // 49
                         index = min(len(program), max(0, index))
                         program.insert(index, block)
@@ -216,9 +230,7 @@ class ProgramView:
                 continue
             button.enabled = len(program) < MAX_BLOCKS
             if button.handle_event(event):
-                block = atomic_block(op)
-                if op == "IF_OBSTACLE":
-                    block = {"op": op, "distance": 90, "then": atomic_block("TURN_LEFT"), "else": atomic_block()}
+                block = new_block(op)
                 program.append(block)
                 self._select(len(program) - 1)
                 return True
@@ -233,6 +245,8 @@ class ProgramView:
         if self.selected is None or self.selected >= len(program):
             return False
         block = program[self.selected]
+        if block["op"] in INTERACTION_OPS:
+            return False
         for action, button in self._property_controls(block["op"] == "IF_OBSTACLE").items():
             if button.handle_event(event):
                 return self._edit_property(block, action)
@@ -377,6 +391,7 @@ class ProgramView:
         self._draw_category(surface, self.movement_rect, "Movement", "category_wheel")
         self._draw_category(surface, self.sensors_rect, "Sensors", "category_sensor")
         self._draw_category(surface, self.all_rect, "All", "category_all")
+        self._draw_category(surface, self.gripper_rect, "Gripper", "category_gripper")
         for op, button in self.palette.items():
             if not self._visible(op):
                 continue
@@ -384,7 +399,7 @@ class ProgramView:
             self._draw_block(surface, button.rect, op)
         # palette robot image
         robot_x = self.panels[0].rect.centerx - self.images["robot"].get_width() // 2
-        surface.blit(self.images["robot"], (robot_x, self.panels[0].rect.y + 441))
+        surface.blit(self.images["robot"], (robot_x, self.panels[0].rect.y + 464))
         text = self.font.render("Drag blocks", True, theme.TEXT_ON_BEIGE)
         surface.blit(text, (self.panels[0].rect.centerx - text.get_width() // 2, self.panels[0].rect.y + 594))
         text = self.font.render("into workspace", True, theme.TEXT_ON_BEIGE)
@@ -407,6 +422,7 @@ class ProgramView:
             block = program[index]
             details = (
                 f"{block['distance']:g} px" if block["op"] == "IF_OBSTACLE"
+                else "" if block["op"] in INTERACTION_OPS
                 else f"{block['power']:.2f} power   {block['duration']:.1f} s"
             )
             self._draw_block(surface, row, block["op"], details, index == self.selected, index == self.active_index)
@@ -430,6 +446,10 @@ class ProgramView:
         block = program[self.selected]
         conditional = block["op"] == "IF_OBSTACLE"
         atomic = block[self.branch] if conditional else block
+        if block["op"] in INTERACTION_OPS:
+            surface.blit(self.images["category_gripper"], (panel.x + 20, panel.y + 78))
+            self._label(surface, block["op"].title(), (panel.x + 54, panel.y + 79))
+            return
         icon = "category_sensor" if conditional else "category_wheel"
         surface.blit(self.images[icon], (panel.x + 20, panel.y + 78))
         name = block["op"]

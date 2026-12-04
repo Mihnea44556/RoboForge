@@ -3,7 +3,8 @@ from enum import Enum
 from math import isfinite
 
 ATOMIC_OPS = ("DRIVE", "TURN_LEFT", "TURN_RIGHT")
-OPS = (*ATOMIC_OPS, "IF_OBSTACLE")
+INTERACTION_OPS = ("GRAB", "RELEASE")
+OPS = (*ATOMIC_OPS, "IF_OBSTACLE", *INTERACTION_OPS)
 MAX_BLOCKS = 20
 
 
@@ -24,7 +25,7 @@ def validate_block(block, *, atomic=False):
         bounded_number(block.get("distance"), 10, 140, "Distance")
         validate_block(block.get("then"), atomic=True)
         validate_block(block.get("else"), atomic=True)
-    else:
+    elif atomic or op not in INTERACTION_OPS:
         raise ValueError(f"Unsupported operation: {op!r}.")
 
 
@@ -67,6 +68,16 @@ class ProgramRunner:
         self.active = None
         self.error = ""
 
+    def _interact(self, op, engine):
+        engine.set_controls(0, 0)
+        if op == "RELEASE":
+            return "" if engine.release() else "There is no crate to release."
+        if not engine.config.gripper:
+            return "Install a gripper before using GRAB."
+        if not engine.config.battery:
+            return "Install a battery before using GRAB."
+        return "" if engine.try_grab() else "No reachable crate to grab."
+
     def update(self, dt, engine):
         if self.state != State.RUNNING:
             return False
@@ -80,9 +91,16 @@ class ProgramRunner:
                     return False
                 distance = engine.sense_front(block["distance"])
                 block = block["then"] if distance is not None and distance <= block["distance"] else block["else"]
+            if block["op"] in INTERACTION_OPS:
+                self.error = self._interact(block["op"], engine)
+                if self.error:
+                    self.state = State.ERROR
+                    return False
             self.active = block
 
         op = self.active["op"]
+        if op in INTERACTION_OPS:
+            return True
         power = self.active["power"]
         controls = {"DRIVE": (power, 0), "TURN_LEFT": (0, -power), "TURN_RIGHT": (0, power)}
         engine.set_controls(*controls[op])
@@ -92,7 +110,7 @@ class ProgramRunner:
         if self.state != State.RUNNING or self.active is None:
             return
         self.elapsed += dt
-        if self.elapsed + 1e-9 >= self.active["duration"]:
+        if self.active["op"] in INTERACTION_OPS or self.elapsed + 1e-9 >= self.active["duration"]:
             engine.set_controls(0, 0)
             self.index += 1
             self.elapsed = 0.0

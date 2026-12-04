@@ -15,7 +15,7 @@ class HomeView:
         self.footer_font = pygame.font.Font(str(theme.FONT_BODY), 13)
         self.home_surface = pygame.Surface((self.rect.width, self.rect.height))
         self.home_surface.fill(theme.BACKGROUND)
-        
+
         # main panel
         self.hero_rect = pygame.Rect(50, 38, 1180, 315)
         # page cards
@@ -84,7 +84,7 @@ class HomeView:
         # motto
         motto_text = self.motto_font.render("Your robot, your rules. Build it, code it, test it!", True, theme.PRIMARY)
         motto_x = (self.rect.width - motto_text.get_width()) // 2
-        self.home_surface.blit(motto_text, (motto_x, 670))
+        self.home_surface.blit(motto_text, (motto_x, 645))
 
         # footer
         footer_text = self.footer_font.render("RoboForge 1.0  |  Robot Simulator  |  © 2026", True, theme.TEXT_ON_BEIGE)

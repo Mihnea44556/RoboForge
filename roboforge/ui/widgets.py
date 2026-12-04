@@ -277,7 +277,7 @@ class ComponentCard:
                 if self.rect.collidepoint(event.pos):
                     return True
         return False
-    
+
 class Popup:
     def __init__(self, rect: pygame.Rect, title, header_color=theme.PRIMARY, background_color=theme.PANEL_BACKGROUND):
         self.is_open = False

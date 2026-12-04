@@ -25,7 +25,7 @@ class NotificationPopup:
         self.panel.title = title
         self.message = message
         self.kind = kind
-        
+
         # robot image
         if self.kind == "success":
             self.robot_image = pygame.image.load(str(theme.GRAPHICS_DIR / "robot_waving.png")).convert_alpha()

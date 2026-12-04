@@ -283,7 +283,7 @@ class PhysicsView:
             pygame.draw.rect(surface, BACKGROUND_COLOR, background.inflate(6, 4))
             surface.blit(image, position)
 
-    def draw(self, surface: pygame.Surface, engine: PhysicsEngine) -> None:
+    def draw(self, surface: pygame.Surface, engine: PhysicsEngine, *, show_telemetry=True) -> None:
         """Draw current state inside the viewport without advancing physics"""
         if self.rect.width <= 0 or self.rect.height <= 0:
             return
@@ -374,6 +374,7 @@ class PhysicsView:
                 snapshot["config"],
                 snapshot.get("held_crate_id") is not None
             )
-            self._draw_telemetry(surface, snapshot)
+            if show_telemetry:
+                self._draw_telemetry(surface, snapshot)
         finally:
             surface.set_clip(previous_clip)

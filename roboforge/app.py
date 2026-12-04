@@ -256,7 +256,7 @@ class RoboForgeApp:
                 self._label("Pause the simulation to edit blocks.", (30, 771))
         elif self.page == "Simulation":
             self.simulation.draw(self.screen, self.engine, self.runner, self.goal)
-            self.physics_view.draw(self.screen, self.engine)
+            self.physics_view.draw(self.screen, self.engine, show_telemetry=False)
             self._label(self.message or self.runner.error, (340, 781))
         elif self.page == "My Projects":
             self._label("My Projects", (30, 105), title=True)

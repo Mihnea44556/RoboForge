@@ -16,7 +16,8 @@ DRIVE = {"op": "DRIVE", "power": 1, "duration": 0.1}
 
 
 @pytest.fixture
-def app():
+def app(tmp_path, monkeypatch):
+    monkeypatch.setattr("roboforge.app.PROJECT_DIRECTORY", tmp_path / "projects")
     instance = RoboForgeApp()
     yield instance
     pygame.quit()
@@ -134,11 +135,9 @@ def test_drag_block_and_open_simulation(app):
 
 
 @pytest.mark.parametrize("level_id", ["garden", "city", "tech_lab"])
-def test_select_render_and_restore_map(app, level_id, tmp_path, monkeypatch):
+def test_select_render_and_restore_map(app, level_id):
     from roboforge.core.levels import LEVELS
 
-    path = tmp_path / "project.json"
-    monkeypatch.setattr("roboforge.app.PROJECT_PATH", path)
     app.page = "Simulation"
     click(app, app.simulation.cards[app.simulation.map_ids.index(level_id)])
     snapshot = app.engine.get_snapshot()
@@ -150,8 +149,12 @@ def test_select_render_and_restore_map(app, level_id, tmp_path, monkeypatch):
 
     app.config.gripper = True
     click(app, app.simulation.save_button.rect)
+    app.projects_view.input_text = "Map test"
+    app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
+    project_id = app.projects_view.active_id
     app.select_map("default")
-    app._project_action("Load project")
+    app._project_action(("open", project_id))
+    click(app, app.unsaved_buttons["Discard"].rect)
     assert app.level_id == level_id
     assert app.simulation.selected_map == level_id
     assert app.engine.get_snapshot()["config"]["gripper"]
@@ -207,3 +210,81 @@ def test_simulation_reports_missing_sensor_at_block_entry(app):
     app.advance(FIXED_DT)
     assert app.runner.state == State.ERROR
     assert "front sensor" in app.runner.error
+
+
+def test_programmed_interactions_step_and_reset(app):
+    app.config.gripper = True
+    level = {
+        "size": (400, 300),
+        "robot_start": (100, 150),
+        "obstacles": (),
+        "crates": ({"id": "test", "position": (165, 150), "size": (40, 40), "mass": 3, "angle": 0},),
+    }
+    app.engine = PhysicsEngine(app.config, level)
+    app.program = [{"op": "GRAB"}, {"op": "RELEASE"}, {"op": "GRAB"}]
+    app.playback("Step")
+    app.advance(6 * FIXED_DT)
+    assert app.engine.is_carrying() and app.runner.state == State.PAUSED
+    assert app.runner.index == 1
+    app.playback("Step")
+    app.advance(6 * FIXED_DT)
+    assert not app.engine.is_carrying() and app.runner.index == 2
+    app.playback("Run")
+    app.advance(6 * FIXED_DT)
+    assert app.engine.is_carrying() and app.runner.state == State.COMPLETED
+    app.playback("Reset")
+    assert not app.engine.is_carrying() and app.runner.index == 0
+
+
+def test_gripper_palette_has_no_movement_settings(app):
+    app.page = "Programming"
+    click(app, app.editor.gripper_rect)
+    click(app, app.editor.palette["GRAB"].rect)
+    assert app.program == [{"op": "GRAB"}]
+    click(app, app.editor.properties["power+"].rect)
+    assert app.program == [{"op": "GRAB"}]
+    app.draw()
+
+
+def test_unsaved_project_choices_and_delete(app):
+    app.page = "My Projects"
+    app.program = [{"op": "GRAB"}, {"op": "RELEASE"}]
+    app._project_action(("new", "Second"))
+    click(app, app.unsaved_buttons["Cancel"].rect)
+    assert len(app.program) == 2 and app.projects == []
+    app._project_action(("new", "Second"))
+    click(app, app.unsaved_buttons["Save"].rect)
+    assert app.projects_view.popup.is_open
+    app.projects_view.input_text = "First"
+    app.handle_event(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN))
+    assert app.projects_view.current_name == "Second"
+    first_id = next(item["id"] for item in app.projects if item["name"] == "First")
+    app._project_action(("open", first_id))
+    assert app.program == [{"op": "GRAB"}, {"op": "RELEASE"}]
+    app._project_action(("rename", first_id, "Renamed"))
+    assert app.projects_view.current_name == "Renamed"
+    assert app.projects_view.active_id == first_id
+    app.notification.is_open = False
+    click(app, app.projects_view.delete_button.rect)
+    assert app.projects_view.popup.is_open
+    assert app.library.open(first_id)[0] == "Renamed"
+    click(app, app.projects_view.confirm_button.rect)
+    assert all(item["id"] != first_id for item in app.projects)
+    assert len(app.program) == 2
+
+
+def test_settings_apply_in_app(app, tmp_path):
+    app.settings.settings_path = tmp_path / "settings.json"
+    app._project_action(("new", "Zulu"))
+    app._project_action(("new", "Alpha"))
+    app.settings.show()
+    click(app, app.settings.name_button.rect)
+    click(app, app.settings.fps_button.rect)
+    click(app, app.settings.info_button.rect)
+    assert [item["name"] for item in app.projects] == ["Alpha", "Zulu"]
+    assert app.settings.values["show_fps"]
+    app.notices.show("mode_keyboard")
+    assert not app.notification.is_open
+    app.notices.show("empty_program")
+    assert app.notification.is_open
+    assert app.settings.settings_path.exists()

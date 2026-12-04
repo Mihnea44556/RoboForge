@@ -55,3 +55,17 @@ def test_rejects_non_boolean_gripper(tmp_path):
     path.write_text(json.dumps(data), encoding="utf-8")
     with pytest.raises(ValueError, match="booleans"):
         load_project(path)
+
+def test_project_library_skips_invalid_files_and_rejects_external_ids(tmp_path):
+    from roboforge.core.storage import ProjectLibrary
+
+    library = ProjectLibrary(tmp_path)
+    (tmp_path / "bad.json").write_text("{", encoding="utf-8")
+    project_id = library.save("Original", RobotConfig(gripper=True), [{"op": "RELEASE"}], "garden")
+    library.rename(project_id, "Renamed")
+    records, invalid = library.list("name")
+    assert invalid == 1
+    assert [record["id"] for record in records] == [project_id]
+    assert library.open(project_id) == ("Renamed", RobotConfig(gripper=True), [{"op": "RELEASE"}], "garden")
+    with pytest.raises(ValueError):
+        library.delete("../outside")

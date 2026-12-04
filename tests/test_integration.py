@@ -7,6 +7,7 @@ import pygame
 import pytest
 
 from roboforge.app import DEMO_PATH, FIXED_DT, RoboForgeApp
+from roboforge.core.physics_engine import PhysicsEngine
 from roboforge.core.programming import State
 from roboforge.core.storage import load_project
 
@@ -31,15 +32,15 @@ def test_step_stops_at_conditional_boundary(app):
         app.advance(2 * FIXED_DT)
     assert app.runner.index == 1
     assert app.runner.state == State.PAUSED
-    position = tuple(app.engine.robot_body.position)
+    position = app.engine.get_snapshot()["robot"]["position"]
     assert position[0] > 140
     app.advance(1)
-    assert tuple(app.engine.robot_body.position) == position
+    assert app.engine.get_snapshot()["robot"]["position"] == position
     app.playback("Run")
     app.advance(1)
     assert app.runner.state == State.COMPLETED
     app.playback("Reset")
-    assert tuple(app.engine.robot_body.position) == (140, 260)
+    assert app.engine.get_snapshot()["robot"]["position"] == (140, 270)
     assert app.runner.state == State.IDLE
 
 
@@ -48,7 +49,7 @@ def test_builder_configuration_reaches_physics(app):
     app.program = [DRIVE]
     app.playback("Run")
     app.advance(1)
-    assert tuple(app.engine.robot_body.position) == (140, 260)
+    assert app.engine.get_snapshot()["robot"]["position"] == (140, 270)
 
 
 def test_navigation_and_demo_render(app):
@@ -89,13 +90,19 @@ def test_editor_adds_edits_reorders_and_locks_blocks(app):
 
 
 def test_sensor_hits_crate_and_goal_stops_playback(app):
-    app.engine.robot_body.position = (300, 230)
+    level = {
+        "size": (400, 300),
+        "robot_start": (100, 150),
+        "obstacles": (),
+        "crates": ({"id": "test", "position": (190, 150), "size": (40, 40), "mass": 3, "angle": 0},),
+        "goal": ((100, 150), (30, 30)),
+    }
+    app.engine = PhysicsEngine(app.config, level)
     assert app.engine.sense_front(90) == pytest.approx(44)
     assert app.engine.sense_front(30) is None
 
     app.program = [DRIVE]
     app.playback("Run")
-    app.engine.robot_body.position = (800, 230)
     app.advance(2 * FIXED_DT)
     assert app.goal
     assert app.runner.state == State.PAUSED

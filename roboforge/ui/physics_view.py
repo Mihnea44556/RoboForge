@@ -12,6 +12,7 @@ ROBOT_COLOR = (70, 150, 230)
 GOAL_COLOR = (40, 100, 60)
 GOAL_REACHED_COLOR = (60, 200, 90)
 TEXT_COLOR = (235, 235, 235)
+CRATE_COLOR = (190, 140, 70)
 
 GRID_SPACING = 50
 VIEW_PADDING = 12
@@ -96,7 +97,7 @@ class PhysicsView:
         x, y = robot["position"]
         angle = robot["angle"]
 
-        # Calculate the front edge from the snapshot geometry.
+        # Calculate the front edge from the snapshot geometry
         edge_lengths = [
             math.dist(vertices[index], vertices[(index + 1) % len(vertices)])
             for index in range(len(vertices))
@@ -124,7 +125,7 @@ class PhysicsView:
             )
 
     def _draw_telemetry(self, surface, snapshot) -> None:
-        # Pygame initialization belongs to the application.
+        # Pygame initialization belongs to the application
         if not pygame.font.get_init():
             return
 
@@ -155,7 +156,7 @@ class PhysicsView:
             surface.blit(image, position)
 
     def draw(self, surface: pygame.Surface, engine: PhysicsEngine) -> None:
-        """Draw current state inside the viewport. Return None."""
+        """Draw current state inside the viewport. Return None"""
         if self.rect.width <= 0 or self.rect.height <= 0:
             return
 
@@ -179,6 +180,15 @@ class PhysicsView:
 
             for vertices in snapshot["obstacles"]:
                 self._draw_polygon(surface, OBSTACLE_COLOR, vertices)
+
+            for crate in snapshot.get("crates", ()):
+                self._draw_polygon(surface, CRATE_COLOR, crate["vertices"])
+
+                points = [
+                    self._world_to_screen(vertex)
+                    for vertex in crate["vertices"]
+                ]
+                pygame.draw.polygon(surface, TEXT_COLOR, points, 1)
 
             self._draw_walls(surface, snapshot["walls"])
             self._draw_robot(surface, snapshot["robot"], snapshot["config"])

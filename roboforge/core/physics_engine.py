@@ -35,10 +35,12 @@ class PhysicsEngine:
         self._space.damping = SPACE_DAMPING
         self._walls = []
         self._obstacles = []
+        self._crates = {}
         self._goal_shape = None
 
         self._create_robot()
         self._create_level()
+        self._create_crates()
 
     def _create_robot(self) -> None:
         moment = pymunk.moment_for_box(ROBOT_MASS, ROBOT_SIZE)
@@ -87,6 +89,37 @@ class PhysicsEngine:
             self._goal_shape = pymunk.Poly.create_box(body, size)
             self._goal_shape.sensor = True
             self._space.add(body, self._goal_shape)
+
+    def _create_crates(self) -> None:
+        """Create and register dynamic crates from the level data"""
+        for crate in self._level.get("crates", ()):
+            crate_id = crate["id"]
+
+            if crate_id in self._crates:
+                raise ValueError(f"Duplicate crate ID: {crate_id}")
+
+            size = crate["size"]
+            mass = crate["mass"]
+
+            if not isfinite(mass) or mass <= 0.0:
+                raise ValueError("Crate mass must be finite and positive")
+
+            if len(size) != 2 or any(
+                    not isfinite(value) or value <= 0.0 for value in size
+            ):
+                raise ValueError("Crate dimensions must be finite and positive")
+
+            moment = pymunk.moment_for_box(mass, size)
+            body = pymunk.Body(mass, moment)
+            body.position = crate["position"]
+            body.angle = crate.get("angle", 0.0)
+
+            shape = pymunk.Poly.create_box(body, size)
+            shape.friction = CONTACT_FRICTION
+            shape.elasticity = 0.0
+
+            self._space.add(body, shape)
+            self._crates[crate_id] = shape
 
     def reset(self, config: RobotConfig | None = None) -> None:
         """Restore the initial world and clear controls"""
@@ -207,6 +240,17 @@ class PhysicsEngine:
             ),
             "obstacles": tuple(
                 self._polygon_vertices(shape) for shape in self._obstacles
+            ),
+            "crates": tuple(
+                {
+                    "id": crate_id,
+                    "position": tuple(shape.body.position),
+                    "angle": shape.body.angle,
+                    "velocity": tuple(shape.body.velocity),
+                    "angular_velocity": shape.body.angular_velocity,
+                    "vertices": self._polygon_vertices(shape),
+                }
+                for crate_id, shape in self._crates.items()
             ),
             "goal": goal_vertices,
             "goal_reached": self.goal_reached(),

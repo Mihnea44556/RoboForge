@@ -334,3 +334,82 @@ def test_speed_limits_and_finite_state(empty_level, monkeypatch, drive, turn):
         assert speed == pytest.approx(30.0)
     if turn != 0.0:
         assert abs(robot["angular_velocity"]) == pytest.approx(0.5)
+
+@pytest.fixture
+def crate_level(empty_level):
+    empty_level["crates"] = (
+        {
+            "id": "crate-1",
+            "position": (240.0, 270.0),
+            "size": (40.0, 40.0),
+            "mass": 3.0,
+            "angle": 0.0,
+        },
+    )
+    return empty_level
+
+
+def test_level_without_crates(empty_level):
+    engine = PhysicsEngine(RobotConfig(), empty_level)
+
+    assert engine.get_snapshot()["crates"] == ()
+
+
+def test_robot_pushes_crate(crate_level):
+    engine = PhysicsEngine(RobotConfig(), crate_level)
+    engine.set_controls(1.0, 0.0)
+
+    for _ in range(240):
+        engine.step(FIXED_DT)
+        snapshot = engine.get_snapshot()
+        robot_front = max(x for x, y in snapshot["robot"]["vertices"])
+        crate_left = min(x for x, y in snapshot["crates"][0]["vertices"])
+
+        # Allow small collision solver penetration
+        assert robot_front <= crate_left + 2.0
+
+    crate = snapshot["crates"][0]
+    assert crate["position"][0] > 245.0
+    assert crate["velocity"][0] > 0.0
+
+
+def test_sensor_detects_crate(crate_level):
+    engine = PhysicsEngine(RobotConfig(), crate_level)
+
+    # Crate left edge 220 minus robot front 166
+    assert engine.sense_front() == pytest.approx(54.0, abs=0.1)
+
+
+def test_reset_restores_crate(crate_level):
+    engine = PhysicsEngine(RobotConfig(), crate_level)
+    engine.set_controls(1.0, 0.0)
+    advance(engine, steps=240)
+
+    assert engine.get_snapshot()["crates"][0]["position"][0] > 245.0
+
+    engine.reset()
+    advance(engine)
+
+    crate = engine.get_snapshot()["crates"][0]
+    assert crate["position"] == pytest.approx((240.0, 270.0))
+    assert crate["angle"] == pytest.approx(0.0)
+    assert crate["velocity"] == pytest.approx((0.0, 0.0))
+    assert crate["angular_velocity"] == pytest.approx(0.0)
+
+
+def test_crate_snapshot_is_independent(crate_level):
+    engine = PhysicsEngine(RobotConfig(), crate_level)
+    snapshot = engine.get_snapshot()
+    snapshot["crates"][0]["position"] = (999.0, 999.0)
+
+    assert engine.get_snapshot()["crates"][0]["position"] == pytest.approx(
+        (240.0, 270.0)
+    )
+
+
+def test_duplicate_crate_ids_rejected(crate_level):
+    crate = crate_level["crates"][0]
+    crate_level["crates"] = (crate, dict(crate))
+
+    with pytest.raises(ValueError, match="Duplicate crate ID"):
+        PhysicsEngine(RobotConfig(), crate_level)

@@ -105,5 +105,32 @@ COMPONENT_INFO = {
             "Some robots combine several sensors to reduce errors from a single measurement.",
             "A sensor measures its environment, but software decides what to do with the data."
         ]
+    },
+
+    "Gripper": {
+        "Purpose": [
+            "A gripper allows a robot to grab, hold and release objects.",
+            "It acts as a mechanical hand attached to the robot's body.",
+            "Grippers are useful for transporting objects from one place to another.",
+            "Their design depends on the shape, weight and size of the objects."
+        ],
+        "How it works": [
+            "A gripper usually has two or more fingers that move toward each other.",
+            "A motor or actuator opens and closes the fingers when commanded.",
+            "The fingers apply enough force to hold an object without dropping it.",
+            "Releasing the object involves opening the fingers again."
+        ],
+        "In RoboForge": [
+            "The gripper is an optional component that can be installed in Builder.",
+            "You can select it, drag it into the workspace or remove it from the robot.",
+            "The Builder displays the gripper in its open position when installed.",
+            "Object grabbing and releasing will be connected during simulation integration."
+        ],
+        "Did you know?": [
+            "Industrial robots use grippers to move products on assembly lines.",
+            "Some grippers use suction cups instead of mechanical fingers.",
+            "Soft robotic grippers can hold delicate objects such as fruit or glass.",
+            "Advanced grippers use sensors to control how tightly they hold objects."
+        ]
     }
 }

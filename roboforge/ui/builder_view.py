@@ -1,6 +1,6 @@
 import pygame
 from roboforge.ui import theme
-from roboforge.ui.widgets import Panel, Button, ComponentCard
+from roboforge.ui.widgets import Panel, Button, ComponentCard, Popup
 from roboforge.ui.component_info import COMPONENT_INFO
 
 
@@ -51,20 +51,16 @@ class BuilderView:
                                           "Battery", "Power supply")
         self.sensor_card = ComponentCard(pygame.Rect(card_x, card_y + 345, 254, 100),
                                          "Front Sensor", "Distance detection")
+        self.gripper_card = ComponentCard(pygame.Rect(card_x, card_y + 460, 254, 100),
+                                          "Gripper", "Object handling")
 
         self.info_button = Button(pygame.Rect(self.properties_panel.rect.x + 20,
                                               self.properties_panel.rect.y + 245, 220, 42),
                                               "Component Info")
 
-        self.popup_open = False
-
-        self.info_popup = Panel(pygame.Rect(self.rect.centerx - 390, self.rect.centery - 320, 780, 640),
-                                "Component Info", None, None, None, True, theme.PRIMARY)
-        self.close_popup_button = Button(pygame.Rect(self.info_popup.rect.right - 52,
-                                                      self.info_popup.rect.y + 10, 36, 32), "X")
-
-        self.popup_overlay = pygame.Surface(self.rect.size, pygame.SRCALPHA)
-        self.popup_overlay.fill((22, 39, 78, 120))
+        # component info
+        self.popup = Popup(pygame.Rect(self.rect.centerx - 390, self.rect.centery - 320, 780, 640),
+                           "Component Info")
 
         self.chassis_image = pygame.image.load(str(theme.GRAPHICS_DIR / "chassis.png")).convert_alpha()
         self.wheel_image = pygame.image.load(str(theme.GRAPHICS_DIR / "wheel_side_view.png")).convert_alpha()
@@ -72,9 +68,12 @@ class BuilderView:
         self.right_wheel_image = pygame.transform.flip(self.wheel_image, True, False)
         self.battery_image = pygame.image.load(str(theme.GRAPHICS_DIR / "battery.png")).convert_alpha()
         self.sensor_image = pygame.image.load(str(theme.GRAPHICS_DIR / "front_sensor.png")).convert_alpha()
+        self.gripper_image = pygame.image.load(str(theme.GRAPHICS_DIR / "gripper_open.png")).convert_alpha()
         self.chassis_image = pygame.transform.smoothscale(self.chassis_image, (270, 200))
         self.battery_image = pygame.transform.smoothscale(self.battery_image, (115, 85))
         self.sensor_image = pygame.transform.smoothscale(self.sensor_image, (100, 60))
+        self.gripper_image = pygame.transform.smoothscale(self.gripper_image, (180, 120))
+        self.gripper_image = pygame.transform.rotate(self.gripper_image, 90)
 
         self.motor_slider_rect = pygame.Rect(self.motor_panel.rect.x + 20,
                                              self.motor_panel.rect.y + 140, 220, 10)
@@ -90,20 +89,17 @@ class BuilderView:
         self.wheel_front_image = pygame.transform.smoothscale(self.wheel_front_image, (42, 42))
         self.battery_small = pygame.transform.smoothscale(self.battery_image, (42, 32))
         self.sensor_small = pygame.transform.smoothscale(self.sensor_image, (42, 26))
+        self.gripper_small = pygame.transform.smoothscale(self.gripper_image, (30, 44))
         self.chassis_card.image = self.chassis_small
         self.wheels_card.image = self.wheel_front_image
         self.battery_card.image = self.battery_small
         self.sensor_card.image = self.sensor_small
+        self.gripper_card.image = self.gripper_small
 
     def handle_event(self, event: pygame.event.Event, config) -> bool:
 
-        if self.popup_open == True:
-            if self.close_popup_button.handle_event(event):
-                self.popup_open = False
-
-            if event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_ESCAPE:
-                    self.popup_open = False
+        if self.popup.is_open == True:
+            self.popup.handle_event(event)
             return False
 
         if event.type == pygame.MOUSEBUTTONDOWN:
@@ -121,7 +117,7 @@ class BuilderView:
                 if self.motor_is_modified == True:
                     self.motor_is_modified = False
                     return self._change_motor_power(event.pos[0], config)
-                
+
         if self.chassis_card.handle_event(event):
             self.selected_component = "Chassis"
 
@@ -134,8 +130,11 @@ class BuilderView:
         if self.sensor_card.handle_event(event):
             self.selected_component = "Front Sensor"
 
+        if self.gripper_card.handle_event(event):
+            self.selected_component = "Gripper"
+
         if self.info_button.handle_event(event):
-            self.popup_open = True
+            self.popup.show()
             return False
 
         if event.type == pygame.MOUSEBUTTONDOWN:
@@ -150,6 +149,10 @@ class BuilderView:
 
                 elif self.sensor_card.rect.collidepoint(event.pos):
                     self.dragged_component = "Front Sensor"
+                    self.drag_start_pos = event.pos
+
+                elif self.gripper_card.rect.collidepoint(event.pos):
+                    self.dragged_component = "Gripper"
                     self.drag_start_pos = event.pos
 
         if event.type == pygame.MOUSEMOTION:
@@ -184,12 +187,23 @@ class BuilderView:
                                 if config.front_sensor == False:
                                     config.front_sensor = True
                                     return True
+
+                            elif component == "Gripper":
+                                if getattr(config, "gripper", False) == False:
+                                    config.gripper = True
+                                    return True
                         return False
                     self.dragged_component = None
                     self.drag_active = False
+
         if event.type == pygame.MOUSEBUTTONDOWN:
             if event.button == 1:
-                chassis_rect, left_wheel_rect, right_wheel_rect, battery_rect, sensor_rect =self._get_robot_rects()
+                chassis_rect, left_wheel_rect, right_wheel_rect, battery_rect, sensor_rect, gripper_rect = self._get_robot_rects()
+
+                if getattr(config, "gripper", False) == True:
+                    if gripper_rect.collidepoint(event.pos):
+                        self.selected_component = "Gripper"
+                        return False
 
                 if config.front_sensor == True:
                     if sensor_rect.collidepoint(event.pos):
@@ -225,6 +239,12 @@ class BuilderView:
                 if not config.front_sensor:
                     config.front_sensor = True
                     return True
+
+            elif self.selected_component == "Gripper":
+                if not getattr(config, "gripper", False):
+                    config.gripper = True
+                    return True
+
         if self.remove_button.handle_event(event):
             if self.selected_component == "Wheels":
                 if config.wheels == True:
@@ -239,6 +259,11 @@ class BuilderView:
             elif self.selected_component == "Front Sensor":
                 if config.front_sensor == True:
                     config.front_sensor = False
+                    return True
+
+            elif self.selected_component == "Gripper":
+                if getattr(config, "gripper", False) == True:
+                    config.gripper = False
                     return True
         return False
 
@@ -256,6 +281,8 @@ class BuilderView:
                                self.selected_component == "Battery")
         self.sensor_card.draw(surface, config.front_sensor,
                               self.selected_component == "Front Sensor")
+        self.gripper_card.draw(surface, getattr(config, "gripper", False),
+                               self.selected_component == "Gripper")
 
         self._draw_properties(surface, config)
 
@@ -280,6 +307,12 @@ class BuilderView:
             if config.front_sensor == True:
                 self.remove_button.enabled = True
 
+        if self.selected_component == "Gripper":
+            if getattr(config, "gripper", False) == False:
+                self.install_button.enabled = True
+            if getattr(config, "gripper", False) == True:
+                self.remove_button.enabled = True
+
         self.install_button.draw(surface)
         self.remove_button.draw(surface)
 
@@ -295,13 +328,14 @@ class BuilderView:
                 image = self.battery_image
             elif self.dragged_component == "Front Sensor":
                 image = self.sensor_image
+            elif self.dragged_component == "Gripper":
+                image = self.gripper_image
             image_rect = image.get_rect()
             image_rect.center = pygame.mouse.get_pos()
             surface.blit(image, image_rect)
 
-        if self.popup_open:
+        if self.popup.is_open == True:
             self._draw_popup(surface)
-
 
     def _draw_properties(self, surface: pygame.Surface, config) -> None:
         if self.selected_component == "Chassis":
@@ -316,9 +350,13 @@ class BuilderView:
             description = "Power supply"
             installed = config.battery
 
-        else:
+        elif self.selected_component == "Front Sensor":
             description = "Distance detection"
             installed = config.front_sensor
+
+        else:
+            description = "Object handling"
+            installed = getattr(config, "gripper", False)
 
         x = self.properties_panel.rect.x + 20
         y = self.properties_panel.rect.y + 85
@@ -345,37 +383,28 @@ class BuilderView:
         surface.blit(status_surface, text_rect)
 
     def _draw_popup(self, surface: pygame.Surface) -> None:
-        surface.blit(self.popup_overlay, self.rect.topleft)
-
-        self.info_popup.draw(surface)
-        self.close_popup_button.draw(surface)
-
+        self.popup.draw(surface)
         info = COMPONENT_INFO[self.selected_component]
 
-        x = self.info_popup.rect.x + 35
-        y = self.info_popup.rect.y + 75
+        x = self.popup.panel.rect.x + 35
+        y = self.popup.panel.rect.y + 75
 
         name_surface = self.properties_font.render(self.selected_component, True, theme.TEXT_ON_BEIGE)
         surface.blit(name_surface, (x, y))
-
         y += 38
-
         for section in info:
             title_surface = self.properties_font.render(section, True, theme.PRIMARY)
             surface.blit(title_surface, (x, y))
-
             y += 27
-
             for line in info[section]:
                 text_surface = self.popup_font.render(line, True, theme.TEXT_ON_BEIGE)
                 surface.blit(text_surface, (x, y))
                 y += 21
-
             y += 9
 
     def _draw_robot(self, surface: pygame.Surface, config) -> None:
 
-        chassis_rect, left_wheel_rect, right_wheel_rect, battery_rect, sensor_rect = self._get_robot_rects()
+        chassis_rect, left_wheel_rect, right_wheel_rect, battery_rect, sensor_rect, gripper_rect = self._get_robot_rects()
         surface.blit(self.chassis_image, chassis_rect)
         if config.wheels == True:
             surface.blit(self.wheel_image, left_wheel_rect)
@@ -387,6 +416,9 @@ class BuilderView:
         if config.front_sensor == True:
             surface.blit(self.sensor_image, sensor_rect)
 
+        if getattr(config, "gripper", False) == True:
+            surface.blit(self.gripper_image, gripper_rect)
+
     def _change_motor_power(self, mouse_x, config) -> bool:
         position = mouse_x - self.motor_slider_rect.x
         if position < 0:
@@ -395,13 +427,12 @@ class BuilderView:
             position = self.motor_slider_rect.width
 
         new_power = round(0.5 + position / self.motor_slider_rect.width, 1)
-
         if new_power != config.motor_power:
             config.motor_power = new_power
             return True
 
         return False
-    
+
     def _draw_motor_power(self, surface: pygame.Surface, config) -> None:
 
         #info on what you can adjust
@@ -421,13 +452,11 @@ class BuilderView:
                                            self.motor_slider_rect.width)
         blue_bar = pygame.Rect(self.motor_slider_rect.x, self.motor_slider_rect.y,
                                x - self.motor_slider_rect.x, 10)
-
         pygame.draw.rect(surface, theme.PRIMARY, blue_bar, 0, 5)
         pygame.draw.circle(surface, theme.SECONDARY,
                            (x, self.motor_slider_rect.centery), 11)
         pygame.draw.circle(surface, theme.PRIMARY,
                            (x, self.motor_slider_rect.centery), 11, 2)
-
         text = self.properties_small_font.render("0.5", True, theme.TEXT_ON_BEIGE)
         surface.blit(text, (self.motor_slider_rect.x, self.motor_slider_rect.y + 25))
         text = self.properties_small_font.render("1.5", True, theme.TEXT_ON_BEIGE)
@@ -454,4 +483,8 @@ class BuilderView:
         sensor_rect.x = chassis_rect.x + chassis_rect.width // 2 - sensor_rect.width // 2
         sensor_rect.y = chassis_rect.y + 20 - sensor_rect.height // 2
 
-        return chassis_rect, left_wheel_rect, right_wheel_rect, battery_rect, sensor_rect
+        gripper_rect = self.gripper_image.get_rect()
+        gripper_rect.centerx = chassis_rect.centerx
+        gripper_rect.bottom = sensor_rect.top + 10
+
+        return chassis_rect, left_wheel_rect, right_wheel_rect, battery_rect, sensor_rect, gripper_rect

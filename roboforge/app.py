@@ -8,9 +8,13 @@ from roboforge.core.programming import ProgramRunner, State
 from roboforge.core.storage import load_project, save_project
 from roboforge.ui import theme
 from roboforge.ui.builder_view import BuilderView
+from roboforge.ui.home_view import HomeView
 from roboforge.ui.navigation_bar import NavigationBar
+from roboforge.ui.notification import NotificationPopup
+from roboforge.ui.notification_manager import NotificationManager
 from roboforge.ui.physics_view import PhysicsView
 from roboforge.ui.program_view import ProgramView
+from roboforge.ui.settings_popup import SettingsPopup
 from roboforge.ui.widgets import Button
 
 WINDOW_SIZE = (1280, 800)
@@ -30,6 +34,11 @@ class RoboForgeApp:
         self.title_font = pygame.font.Font(str(theme.FONT_TITLE), 28)
         self.nav = NavigationBar(pygame.Rect(0, 0, WINDOW_SIZE[0], theme.NAV_HEIGHT))
         content = pygame.Rect(0, theme.NAV_HEIGHT, WINDOW_SIZE[0], WINDOW_SIZE[1] - theme.NAV_HEIGHT)
+        self.settings_rect = pygame.Rect(WINDOW_SIZE[0] - 61, 13, 46, 46)
+        self.home = HomeView(content)
+        self.settings = SettingsPopup(self.screen.get_rect())
+        self.notification = NotificationPopup(self.screen.get_rect())
+        self.notices = NotificationManager(self.notification)
         self.builder = BuilderView(content)
         self.editor = ProgramView(content)
         self.simulation = PhysicsView(pygame.Rect(30, 151, 1220, 566))
@@ -41,7 +50,7 @@ class RoboForgeApp:
             label: Button(pygame.Rect(30 + i * 180, 193, 160, 38), label)
             for i, label in enumerate(("Save project", "Load project", "Load demo"))
         }
-        self.page = "Builder"
+        self.page = "Home"
         self.running = False
         self.config = RobotConfig()
         self.program = []
@@ -134,6 +143,14 @@ class RoboForgeApp:
         if event.type == pygame.QUIT:
             self.running = False
             return
+        if self.settings.popup.is_open:
+            self.settings.handle_event(event)
+            return
+        if self.notification.handle_event(event):
+            return
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and self.settings_rect.collidepoint(event.pos):
+            self.settings.show()
+            return
         page = self.nav.handle_event(event)
         if page is not None:
             self.page = page
@@ -142,12 +159,21 @@ class RoboForgeApp:
 
         playing = self.runner.state == State.RUNNING
         self.editor.locked = playing
-        if self.page == "Builder" and not playing:
-            if self.builder.handle_event(event, self.config) and self.engine.config != self.config:
+        if self.page == "Home":
+            target = self.home.handle_event(event)
+            if target == "Settings":
+                self.settings.show()
+            elif target:
+                self.page = target
+        elif self.page == "Builder" and not playing:
+            if self.notices.builder_event(event, self.builder, self.config) and self.engine.config != self.config:
                 self.reset_simulation()
         elif self.page == "Programming":
-            if self.editor.handle_event(event, self.program):
+            if self.notices.programming_event(event, self.editor, self.program):
                 self.reset_simulation()
+            if self.editor.page_request is not None:
+                self.page = self.editor.page_request
+                self.editor.page_request = None
         elif self.page == "Simulation":
             self.sim_buttons["Run"].enabled = not playing
             self.sim_buttons["Step"].enabled = not playing
@@ -179,7 +205,7 @@ class RoboForgeApp:
         elif self.page == "Programming":
             self.editor.locked = playing
             self.editor.active_index = self.runner.index if state in (State.RUNNING, State.PAUSED) else None
-            self.editor.draw(self.screen, self.program)
+            self.editor.draw(self.screen, self.program, self.config)
             if playing:
                 self._label("Pause the simulation to edit blocks.", (30, 771))
         elif self.page == "Simulation":
@@ -202,8 +228,9 @@ class RoboForgeApp:
                 button.draw(self.screen)
             self._label(self.message, (30, 260))
         else:
-            self._label("RoboForge", (30, 105), title=True)
-            self._label("Build a robot, arrange blocks, then run them in Simulation.", (30, 153))
+            self.home.draw(self.screen)
+        self.notification.draw(self.screen)
+        self.settings.draw(self.screen)
 
     def run(self):
         self.running = True

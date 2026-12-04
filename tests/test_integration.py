@@ -107,3 +107,27 @@ def test_sensor_hits_crate_and_goal_stops_playback(app):
     assert app.goal
     assert app.runner.state == State.PAUSED
     assert app.runner.elapsed == pytest.approx(FIXED_DT)
+
+
+def test_builder_gripper_reaches_engine(app):
+    app.page = "Builder"
+    click(app, app.builder.gripper_card.rect)
+    click(app, app.builder.install_button.rect)
+    assert app.config.gripper
+    assert app.engine.get_snapshot()["config"]["gripper"]
+    app.notification.is_open = False
+    click(app, app.builder.remove_button.rect)
+    assert not app.config.gripper
+    assert not app.engine.get_snapshot()["config"]["gripper"]
+
+
+def test_drag_block_and_open_simulation(app):
+    app.page = "Programming"
+    start = app.editor.palette["DRIVE"].rect.center
+    target = app.editor.rows[0].center
+    app.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=1, pos=start))
+    app.handle_event(pygame.event.Event(pygame.MOUSEMOTION, pos=target))
+    app.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP, button=1, pos=target))
+    assert app.program[0]["op"] == "DRIVE"
+    click(app, app.editor.test_button.rect)
+    assert app.page == "Simulation"

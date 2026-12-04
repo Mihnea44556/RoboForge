@@ -8,6 +8,7 @@ class RobotConfig:
     battery: bool = True
     front_sensor: bool = True
     motor_power: float = 1.0
+    gripper: bool = False
 
     def __post_init__(self) -> None:
         if not isfinite(self.motor_power):

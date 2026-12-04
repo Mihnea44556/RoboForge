@@ -20,7 +20,7 @@ def read_manual_controls(keys):
 
 def main():
     pygame.init()
-    engine = PhysicsEngine(RobotConfig())
+    engine = PhysicsEngine(RobotConfig(gripper=True))
     world_size = engine.get_snapshot()["world_size"]
     window_size = tuple(round(value) for value in world_size)
     display_window = pygame.display.set_mode(window_size)
@@ -42,6 +42,11 @@ def main():
                     if event.key == pygame.K_r:
                         engine.reset()
                         accumulator = 0.0
+                    elif event.key == pygame.K_e:
+                        if engine.is_carrying():
+                            engine.release()
+                        else:
+                            engine.try_grab()
 
             if not running:
                 break

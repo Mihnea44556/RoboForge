@@ -413,3 +413,146 @@ def test_duplicate_crate_ids_rejected(crate_level):
 
     with pytest.raises(ValueError, match="Duplicate crate ID"):
         PhysicsEngine(RobotConfig(), crate_level)
+
+@pytest.fixture
+def grab_level(crate_level):
+    # Place the crate center 44 units ahead of the robot's front
+    crate_level["crates"][0]["position"] = (210.0, 270.0)
+    return crate_level
+
+
+def test_gripper_absent_by_default():
+    assert RobotConfig().gripper is False
+
+
+def test_grab_attaches_without_teleporting(grab_level):
+    engine = PhysicsEngine(RobotConfig(gripper=True), grab_level)
+    before = engine.get_snapshot()["crates"][0]["position"]
+
+    assert engine.try_grab() is True
+    assert engine.is_carrying() is True
+
+    snapshot = engine.get_snapshot()
+    assert snapshot["held_crate_id"] == "crate-1"
+    assert snapshot["crates"][0]["position"] == pytest.approx(before)
+
+    # A second grab must not create another attachment
+    assert engine.try_grab() is False
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        RobotConfig(gripper=False),
+        RobotConfig(gripper=True, battery=False),
+    ]
+)
+def test_grab_requires_gripper_and_battery(grab_level, config):
+    engine = PhysicsEngine(config, grab_level)
+
+    assert engine.try_grab() is False
+    assert engine.is_carrying() is False
+
+
+@pytest.mark.parametrize(
+    "position",
+    [
+        (250.0, 270.0),
+        (190.0, 310.0),
+    ]
+)
+def test_grab_rejects_out_of_range_or_sideways_crate(grab_level, position):
+    grab_level["crates"][0]["position"] = position
+    engine = PhysicsEngine(RobotConfig(gripper=True), grab_level)
+
+    assert engine.try_grab() is False
+
+
+def test_grab_cannot_reach_through_obstacle(grab_level):
+    grab_level["obstacles"] = (
+        ((180.0, 270.0), (4.0, 80.0)),
+    )
+    engine = PhysicsEngine(RobotConfig(gripper=True), grab_level)
+
+    assert engine.try_grab() is False
+
+
+def test_held_crate_follows_translation_and_rotation(grab_level):
+    engine = PhysicsEngine(RobotConfig(gripper=True), grab_level)
+    assert engine.try_grab() is True
+
+    engine.set_controls(1.0, 0.5)
+    advance(engine, steps=120)
+
+    snapshot = engine.get_snapshot()
+    robot = snapshot["robot"]
+    crate = snapshot["crates"][0]
+
+    assert math.dist(robot["position"], (140.0, 270.0)) > 1.0
+    assert robot["angle"] > 0.0
+
+    # The initial crate offset is 70 units along robot-local +X
+    expected_position = (
+        robot["position"][0] + 70.0 * math.cos(robot["angle"]),
+        robot["position"][1] + 70.0 * math.sin(robot["angle"]),
+    )
+
+    # Constraints allow small numerical errors
+    assert math.dist(crate["position"], expected_position) < 2.0
+    assert crate["angle"] == pytest.approx(robot["angle"], abs=0.05)
+
+
+def test_release_preserves_crate_motion(grab_level):
+    engine = PhysicsEngine(RobotConfig(gripper=True), grab_level)
+    assert engine.try_grab() is True
+
+    engine.set_controls(1.0, 0.0)
+    advance(engine, steps=60)
+    before = engine.get_snapshot()["crates"][0]
+
+    assert engine.release() is True
+    assert engine.is_carrying() is False
+    assert engine.get_snapshot()["held_crate_id"] is None
+
+    after = engine.get_snapshot()["crates"][0]
+    assert after["position"] == pytest.approx(before["position"])
+    assert after["velocity"] == pytest.approx(before["velocity"])
+    assert after["angle"] == pytest.approx(before["angle"])
+    assert after["angular_velocity"] == pytest.approx(
+        before["angular_velocity"]
+    )
+
+    assert engine.release() is False
+
+    # With no attachment the robot can reverse away from the crate
+    engine.set_controls(-1.0, 0.0)
+    advance(engine, steps=120)
+
+    snapshot = engine.get_snapshot()
+    separation = math.dist(
+        snapshot["robot"]["position"],
+        snapshot["crates"][0]["position"]
+    )
+    assert separation > 75.0
+
+
+def test_reset_while_carrying_restores_initial_state(grab_level):
+    engine = PhysicsEngine(RobotConfig(gripper=True), grab_level)
+    assert engine.try_grab() is True
+
+    engine.set_controls(1.0, 0.5)
+    advance(engine, steps=60)
+    engine.reset()
+    advance(engine)
+
+    snapshot = engine.get_snapshot()
+
+    assert engine.is_carrying() is False
+    assert engine.release() is False
+    assert snapshot["held_crate_id"] is None
+    assert snapshot["robot"]["position"] == pytest.approx((140.0, 270.0))
+    assert snapshot["crates"][0]["position"] == pytest.approx((210.0, 270.0))
+    assert snapshot["crates"][0]["velocity"] == pytest.approx((0.0, 0.0))
+
+    # Grabbing should still work after rebuilding the world
+    assert engine.try_grab() is True

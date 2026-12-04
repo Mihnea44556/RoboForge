@@ -1,6 +1,6 @@
 from copy import deepcopy
 from dataclasses import replace
-from math import isfinite
+from math import isfinite, cos, radians
 
 import pymunk
 
@@ -18,6 +18,10 @@ MAX_LINEAR_SPEED = 250.0
 MAX_ANGULAR_SPEED = 3.0
 CONTACT_FRICTION = 0.7
 WALL_RADIUS = 5.0
+GRAB_RANGE = 50.0
+GRAB_HALF_ANGLE = radians(30.0)
+GRIP_MAX_FORCE = 20000.0
+GRIP_MAX_TORQUE = 20000.0
 
 class PhysicsEngine:
     """Manage physics independently of keyboard input and rendering"""
@@ -36,6 +40,8 @@ class PhysicsEngine:
         self._walls = []
         self._obstacles = []
         self._crates = {}
+        self._held_crate_id = None
+        self._grip_constraints = ()
         self._goal_shape = None
 
         self._create_robot()
@@ -121,6 +127,102 @@ class PhysicsEngine:
             self._space.add(body, shape)
             self._crates[crate_id] = shape
 
+    def is_carrying(self) -> bool:
+        """Return whether a crate is attached"""
+        return self._held_crate_id is not None
+
+    def _grab_path_is_clear(self, start, target_shape) -> bool:
+        """Check that no solid object blocks the path to the crate"""
+        hits = self._space.segment_query(
+            start,
+            target_shape.body.position,
+            0.0,
+            pymunk.ShapeFilter()
+        )
+
+        return not any(
+            hit.shape is not self._robot_shape
+            and hit.shape is not target_shape
+            and not hit.shape.sensor
+            for hit in hits
+        )
+
+    def try_grab(self) -> bool:
+        """Attach the nearest eligible crate and report success"""
+        if self.is_carrying():
+            return False
+
+        if not self.config.gripper or not self.config.battery:
+            return False
+
+        front = self._robot_body.local_to_world((ROBOT_SIZE[0] / 2.0, 0.0))
+        forward = self._robot_body.rotation_vector
+        candidates = []
+
+        for crate_id, shape in self._crates.items():
+            offset = shape.body.position - front
+            distance = offset.length
+
+            if distance <= 0.0 or distance > GRAB_RANGE:
+                continue
+
+            # The dot product measures alignment with the forward direction
+            alignment = forward.dot(offset / distance)
+            if alignment < cos(GRAB_HALF_ANGLE):
+                continue
+
+            if not self._grab_path_is_clear(front, shape):
+                continue
+
+            candidates.append((distance, crate_id, shape))
+
+        if not candidates:
+            return False
+
+        _, crate_id, shape = min(
+            candidates,
+            key=lambda candidate: (candidate[0], candidate[1])
+        )
+        crate_body = shape.body
+
+        # Use the current position so grabbing does not teleport the crate
+        pivot = pymunk.PivotJoint(
+            self._robot_body,
+            crate_body,
+            tuple(crate_body.position)
+        )
+        pivot.max_force = GRIP_MAX_FORCE
+        pivot.collide_bodies = False
+
+        # Preserve the existing angle difference between robot and crate
+        phase = crate_body.angle - self._robot_body.angle
+        gear = pymunk.GearJoint(self._robot_body, crate_body, phase, 1.0)
+        gear.max_force = GRIP_MAX_TORQUE
+        gear.collide_bodies = False
+
+        self._space.add(pivot, gear)
+        self._grip_constraints = (pivot, gear)
+        self._held_crate_id = crate_id
+
+        self._robot_body.activate()
+        crate_body.activate()
+        return True
+
+    def release(self) -> bool:
+        """Detach the held crate without changing its pose or velocity"""
+        if not self.is_carrying():
+            return False
+
+        crate_body = self._crates[self._held_crate_id].body
+        self._space.remove(*self._grip_constraints)
+
+        self._grip_constraints = ()
+        self._held_crate_id = None
+
+        self._robot_body.activate()
+        crate_body.activate()
+        return True
+
     def reset(self, config: RobotConfig | None = None) -> None:
         """Restore the initial world and clear controls"""
         if config is not None:
@@ -145,7 +247,8 @@ class PhysicsEngine:
 
         force = self._drive * MOTOR_FORCE * self.config.motor_power
         self._robot_body.apply_force_at_local_point((force, 0.0), (0.0, 0.0))
-        self._robot_body.torque = self._turn * TURN_TORQUE
+        turn_strength = TURN_TORQUE * (2.0 if self.is_carrying() else 1.0)
+        self._robot_body.torque = self._turn * turn_strength
 
     def _limit_speeds(self) -> None:
         velocity = self._robot_body.velocity
@@ -222,6 +325,7 @@ class PhysicsEngine:
                 "battery": self.config.battery,
                 "front_sensor": self.config.front_sensor,
                 "motor_power": self.config.motor_power,
+                "gripper": self.config.gripper,
             },
             "robot": {
                 "position": tuple(self._robot_body.position),
@@ -252,6 +356,7 @@ class PhysicsEngine:
                 }
                 for crate_id, shape in self._crates.items()
             ),
+            "held_crate_id": self._held_crate_id,
             "goal": goal_vertices,
             "goal_reached": self.goal_reached(),
         }

@@ -35,9 +35,12 @@ MESSAGES = {
 class NotificationManager:
     def __init__(self, popup):
         self.popup = popup
+        self.show_info_notifications = True
 
     def show(self, code, **values):
         title, message, kind = MESSAGES[code]
+        if kind == "info" and not self.show_info_notifications:
+            return
         self.popup.show(title.format(**values), message.format(**values), kind)
 
     def builder_event(self, event, builder, config):

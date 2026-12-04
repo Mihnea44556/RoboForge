@@ -36,11 +36,10 @@ class RoboForgeApp:
         self.title_font = pygame.font.Font(str(theme.FONT_TITLE), 28)
         self.nav = NavigationBar(pygame.Rect(0, 0, WINDOW_SIZE[0], theme.NAV_HEIGHT))
         content = pygame.Rect(0, theme.NAV_HEIGHT, WINDOW_SIZE[0], WINDOW_SIZE[1] - theme.NAV_HEIGHT)
-        self.settings_rect = pygame.Rect(WINDOW_SIZE[0] - 61, 13, 46, 46)
         self.home = HomeView(content)
         self.settings = SettingsPopup(self.screen.get_rect())
         self.notification = NotificationPopup(self.screen.get_rect())
-        self.notices = NotificationManager(self.notification)
+        self.notices = NotificationManager(self.notification, self.settings.values)
         self.builder = BuilderView(content)
         self.editor = ProgramView(content)
         self.simulation = SimulationView(content)
@@ -178,12 +177,12 @@ class RoboForgeApp:
             return
         if self.notification.handle_event(event):
             return
-        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1 and self.settings_rect.collidepoint(event.pos):
+        page = self.nav.handle_event(event)
+        if page == "Settings":
             if self._manual_active():
                 self._pause()
             self.settings.show()
             return
-        page = self.nav.handle_event(event)
         if page is not None:
             self._change_page(page)
             return
@@ -267,6 +266,8 @@ class RoboForgeApp:
             self._label(self.message, (30, 260))
         else:
             self.home.draw(self.screen)
+        if self.settings.values["show_fps"]:
+            self._label(f"{self.clock.get_fps():.0f} FPS", (20, 780))
         self.notification.draw(self.screen)
         self.settings.draw(self.screen)
 

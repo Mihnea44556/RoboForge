@@ -23,3 +23,5 @@ __pycache__/
 .DS_Store
 
 /robot_project.json
+/settings.json
+/projects/

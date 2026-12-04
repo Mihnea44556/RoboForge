@@ -33,12 +33,14 @@ MESSAGES = {
 
 
 class NotificationManager:
-    def __init__(self, popup):
+    def __init__(self, popup, preferences=None):
         self.popup = popup
+        self.preferences = {} if preferences is None else preferences
 
     def show(self, code, **values):
         title, message, kind = MESSAGES[code]
-        self.popup.show(title.format(**values), message.format(**values), kind)
+        if kind != "info" or self.preferences.get("show_info_notifications", True):
+            self.popup.show(title.format(**values), message.format(**values), kind)
 
     def builder_event(self, event, builder, config):
         # remember old components
@@ -95,13 +97,8 @@ class NotificationManager:
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             if len(program) >= MAX_BLOCKS and not view.locked:
                 for op, button in view.palette.items():
-                    if view.selected_category == "Movement" and op == "IF_OBSTACLE":
+                    if not view._visible(op):
                         continue
-                    if view.selected_category == "Sensors" and op != "IF_OBSTACLE":
-                        continue
-                    if view.selected_category == "Control":
-                        continue
-
                     if button.rect.collidepoint(event.pos):
                         self.show("block_limit", limit=MAX_BLOCKS)
                         break

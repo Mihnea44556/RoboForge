@@ -6,6 +6,7 @@ from roboforge.ui import theme
 class NavigationBar:
     def __init__(self, rect: pygame.Rect):
         self.rect = rect.copy()
+        self.settings_rect = pygame.Rect(self.rect.right - 62, self.rect.y + 13, 48, 46)
 
         self.image_font = pygame.font.Font(str(theme.FONT_BRAND), 27)
         self.text_font = pygame.font.Font(str(theme.FONT_TITLE), 18)
@@ -41,6 +42,10 @@ class NavigationBar:
                                                         int(self.robot_image.get_height() * scale)))
 
     def handle_event(self, event: pygame.event.Event):
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            if event.button == 1:
+                if self.settings_rect.collidepoint(event.pos):
+                    return "Settings"
         if event.type == pygame.MOUSEBUTTONDOWN:
             if event.button == 1:
                 if self.home_rect.collidepoint(event.pos):
@@ -151,7 +156,8 @@ class NavigationBar:
                             self.projects_rect.centery - text.get_height() // 2))
 
         # settings icon
-
+        if self.settings_rect.collidepoint(pygame.mouse.get_pos()):
+            pygame.draw.rect(surface, theme.SECONDARY, self.settings_rect, 0, 10)
         image_rect = self.settings_image.get_rect()
         image_rect.center = (self.rect.right - 38, self.rect.centery)
         surface.blit(self.settings_image, image_rect)

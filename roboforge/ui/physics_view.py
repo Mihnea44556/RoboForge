@@ -1,4 +1,5 @@
 import math
+from pathlib import Path
 import pygame
 
 from roboforge.core.physics_engine import PhysicsEngine
@@ -8,11 +9,13 @@ WORLD_COLOR = (30, 34, 42)
 GRID_COLOR = (42, 47, 56)
 WALL_COLOR = (180, 180, 180)
 OBSTACLE_COLOR = (160, 100, 60)
-ROBOT_COLOR = (70, 150, 230)
 GOAL_COLOR = (40, 100, 60)
 GOAL_REACHED_COLOR = (60, 200, 90)
 TEXT_COLOR = (235, 235, 235)
 CRATE_COLOR = (190, 140, 70)
+GRAPHICS_DIR = Path(__file__).resolve().parent.parent / "assets" / "graphics"
+ROBOT_ART_SCALE = 4
+ROBOT_CANVAS_SIZE = (144, 88)
 
 GRID_SPACING = 50
 VIEW_PADDING = 12
@@ -25,6 +28,9 @@ class PhysicsView:
         self._scale = 1.0
         self._offset = (0.0, 0.0)
         self._font = None
+        self._robot_assets = None
+        self._robot_image = None
+        self._robot_image_key = None
 
     def _update_transform(self, world_size) -> None:
         """Fit and center the world while preserving its proportions"""
@@ -87,42 +93,127 @@ class PhysicsView:
             pygame.draw.circle(surface, WALL_COLOR, start, radius)
             pygame.draw.circle(surface, WALL_COLOR, end, radius)
 
-    def _draw_robot(self, surface, robot, config) -> None:
-        vertices = robot["vertices"]
-        self._draw_polygon(surface, ROBOT_COLOR, vertices)
+    def _load_robot_assets(self) -> None:
+        """Load component artwork once after the display is initialized"""
+        filenames = {
+            "chassis": "chassis.png",
+            "wheel": "wheel_side_view.png",
+            "battery": "battery.png",
+            "sensor": "front_sensor.png",
+            "gripper_open": "gripper_open.png",
+            "gripper_closed": "gripper_closed.png"
+        }
 
-        points = [self._world_to_screen(vertex) for vertex in vertices]
-        pygame.draw.polygon(surface, TEXT_COLOR, points, 1)
+        self._robot_assets = {}
 
-        x, y = robot["position"]
-        angle = robot["angle"]
+        for name, filename in filenames.items():
+            image = pygame.image.load(
+                str(GRAPHICS_DIR / filename)
+            ).convert_alpha()
 
-        # Calculate the front edge from the snapshot geometry
-        edge_lengths = [
-            math.dist(vertices[index], vertices[(index + 1) % len(vertices)])
-            for index in range(len(vertices))
-        ]
-        forward_length = max(edge_lengths) / 2
-        front = (
-            x + forward_length * math.cos(angle),
-            y + forward_length * math.sin(angle),
+            bounds = image.get_bounding_rect()
+            if bounds.width == 0 or bounds.height == 0:
+                raise ValueError(f"Empty component image: {filename}")
+
+            self._robot_assets[name] = image.subsurface(bounds).copy()
+
+        # Align the tire length with robot-local X
+        self._robot_assets["wheel"] = pygame.transform.rotate(
+            self._robot_assets["wheel"],
+            90
         )
 
-        pygame.draw.line(
-            surface,
-            TEXT_COLOR,
-            self._world_to_screen((x, y)),
-            self._world_to_screen(front),
-            max(1, round(2 * self._scale)),
+        # Rotate the sensor's mounting edge toward the chassis
+        self._robot_assets["sensor"] = pygame.transform.rotate(
+            self._robot_assets["sensor"],
+            -90
         )
+
+    def _compose_robot(self, config, carrying) -> pygame.Surface:
+        """Build a right-facing robot with its body center at canvas center"""
+        factor = ROBOT_ART_SCALE
+        canvas = pygame.Surface(
+            (
+                ROBOT_CANVAS_SIZE[0] * factor,
+                ROBOT_CANVAS_SIZE[1] * factor
+            ),
+            pygame.SRCALPHA
+        )
+
+        center_x = canvas.get_width() / 2
+        center_y = canvas.get_height() / 2
+
+        def place(name, size, offset=(0.0, 0.0)):
+            image = pygame.transform.smoothscale(
+                self._robot_assets[name],
+                (
+                    max(1, round(size[0] * factor)),
+                    max(1, round(size[1] * factor))
+                )
+            )
+            rect = image.get_rect(
+                center=(
+                    round(center_x + offset[0] * factor),
+                    round(center_y + offset[1] * factor)
+                )
+            )
+            canvas.blit(image, rect)
+
+        place("chassis", (52.0, 32.0))
+
+        if config["wheels"]:
+            for x in (-15.0, 15.0):
+                for y in (-12.0, 12.0):
+                    place("wheel", (16.0, 7.0), (x, y))
+
+        if config["battery"]:
+            place("battery", (19.0, 16.0), (-5.0, 0.0))
 
         if config["front_sensor"]:
-            pygame.draw.circle(
-                surface,
-                (255, 210, 70),
-                self._world_to_screen(front),
-                max(2, round(3 * self._scale)),
-            )
+            place("sensor", (8.0, 14.0), (22.0, -6.0))
+
+        if config.get("gripper", False):
+            name = "gripper_closed" if carrying else "gripper_open"
+            original = self._robot_assets[name]
+
+            # Preserve the image proportions while using a common jaw length
+            width = 40.0
+            height = width * original.get_height() / original.get_width()
+
+            # The base sits at local X = 24 and the jaws extend forward
+            place(name, (width, height), (24.0 + width / 2, 0.0))
+
+        return canvas
+
+    def _draw_robot(self, surface, robot, config, carrying=False) -> None:
+        """Rotate the assembled artwork around the physical robot center"""
+        if self._robot_assets is None:
+            self._load_robot_assets()
+
+        image_key = (
+            config["wheels"],
+            config["battery"],
+            config["front_sensor"],
+            config.get("gripper", False),
+            carrying
+        )
+
+        if image_key != self._robot_image_key:
+            self._robot_image = self._compose_robot(config, carrying)
+            self._robot_image_key = image_key
+
+        # Pygame rotation uses the opposite visible sign from our world angles
+        angle_degrees = -math.degrees(robot["angle"])
+        image = pygame.transform.rotozoom(
+            self._robot_image,
+            angle_degrees,
+            self._scale / ROBOT_ART_SCALE
+        )
+
+        rect = image.get_rect(
+            center=self._world_to_screen(robot["position"])
+        )
+        surface.blit(image, rect)
 
     def _draw_telemetry(self, surface, snapshot) -> None:
         # Pygame initialization belongs to the application
@@ -191,7 +282,12 @@ class PhysicsView:
                 pygame.draw.polygon(surface, TEXT_COLOR, points, 1)
 
             self._draw_walls(surface, snapshot["walls"])
-            self._draw_robot(surface, snapshot["robot"], snapshot["config"])
+            self._draw_robot(
+                surface,
+                snapshot["robot"],
+                snapshot["config"],
+                snapshot.get("held_crate_id") is not None
+            )
             self._draw_telemetry(surface, snapshot)
         finally:
             surface.set_clip(previous_clip)

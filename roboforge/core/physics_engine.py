@@ -247,7 +247,7 @@ class PhysicsEngine:
 
         force = self._drive * MOTOR_FORCE * self.config.motor_power
         self._robot_body.apply_force_at_local_point((force, 0.0), (0.0, 0.0))
-        turn_strength = TURN_TORQUE * (2.0 if self.is_carrying() else 1.0)
+        turn_strength = TURN_TORQUE * (5.0 if self.is_carrying() else 1.0)
         self._robot_body.torque = self._turn * turn_strength
 
     def _limit_speeds(self) -> None:

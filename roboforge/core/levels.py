@@ -218,3 +218,10 @@ for level, image, image_width, positions in (
                 "image": image
             },
         )
+
+LEVELS = {
+    "default": DEFAULT_LEVEL,
+    "garden": GARDEN_LEVEL,
+    "city": CITY_LEVEL,
+    "tech_lab": TECH_LAB_LEVEL,
+}

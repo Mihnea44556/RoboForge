@@ -131,3 +131,29 @@ def test_drag_block_and_open_simulation(app):
     assert app.program[0]["op"] == "DRIVE"
     click(app, app.editor.test_button.rect)
     assert app.page == "Simulation"
+
+
+@pytest.mark.parametrize("level_id", ["garden", "city", "tech_lab"])
+def test_select_render_and_restore_map(app, level_id, tmp_path, monkeypatch):
+    from roboforge.core.levels import LEVELS
+
+    path = tmp_path / "project.json"
+    monkeypatch.setattr("roboforge.app.PROJECT_PATH", path)
+    app.page = "Simulation"
+    click(app, app.simulation.cards[app.simulation.map_ids.index(level_id)])
+    snapshot = app.engine.get_snapshot()
+    assert app.level_id == level_id
+    assert snapshot["world_size"] == LEVELS[level_id]["size"]
+    assert snapshot["background"] == LEVELS[level_id]["background"]
+    assert len(snapshot["crates"]) == 4
+    app.draw()
+
+    app.config.gripper = True
+    click(app, app.simulation.save_button.rect)
+    app.select_map("default")
+    app._project_action("Load project")
+    assert app.level_id == level_id
+    assert app.simulation.selected_map == level_id
+    assert app.engine.get_snapshot()["config"]["gripper"]
+    app.playback("Reset")
+    assert app.engine.get_snapshot()["robot"]["position"] == LEVELS[level_id]["robot_start"]

@@ -27,7 +27,7 @@ MESSAGES = {
     "goal_reached": ("Goal reached!", "Your robot reached the destination!", "success"),
 
     # projects
-    "project_saved": ("Project saved!", "Robot and program saved to {filename}.\nThe selected map is not saved yet.", "success"),
+    "project_saved": ("Project saved!", "Robot and program saved to {filename}.", "success"),
     "project_loaded": ("Project loaded!", "{filename} was loaded successfully.", "success"),
 }
 

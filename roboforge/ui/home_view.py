@@ -97,15 +97,16 @@ class HomeView:
         self.home_surface.blit(self.settings_icon, (self.settings_rect.x + 7, self.settings_rect.y + 7))
 
     def handle_event(self, event: pygame.event.Event):
-        if event.type == pygame.MOUSEBUTTONDOWN:
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            pos = (event.pos[0] - self.rect.x, event.pos[1] - self.rect.y)
             if event.button == 1:
-                if self.builder_rect.collidepoint(event.pos):
+                if self.builder_rect.collidepoint(pos):
                     return "Builder"
-                elif self.programming_rect.collidepoint(event.pos):
+                elif self.programming_rect.collidepoint(pos):
                     return "Programming"
-                elif self.simulation_rect.collidepoint(event.pos):
+                elif self.simulation_rect.collidepoint(pos):
                     return "Simulation"
-                elif self.settings_rect.collidepoint(event.pos):
+                elif self.settings_rect.collidepoint(pos):
                     return "Settings"
         return None
 

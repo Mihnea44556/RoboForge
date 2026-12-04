@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pygame
 
+from roboforge.core.levels import LEVELS
 from roboforge.core.models import RobotConfig
 from roboforge.core.physics_engine import PhysicsEngine
 from roboforge.core.programming import ProgramRunner, State
@@ -15,6 +16,7 @@ from roboforge.ui.notification_manager import NotificationManager
 from roboforge.ui.physics_view import PhysicsView
 from roboforge.ui.program_view import ProgramView
 from roboforge.ui.settings_popup import SettingsPopup
+from roboforge.ui.simulation_view import SimulationView
 from roboforge.ui.widgets import Button
 
 WINDOW_SIZE = (1280, 800)
@@ -41,11 +43,8 @@ class RoboForgeApp:
         self.notices = NotificationManager(self.notification)
         self.builder = BuilderView(content)
         self.editor = ProgramView(content)
-        self.simulation = PhysicsView(pygame.Rect(30, 151, 1220, 566))
-        self.sim_buttons = {
-            label: Button(pygame.Rect(30 + i * 120, 94, 105, 37), label)
-            for i, label in enumerate(("Run", "Pause", "Reset", "Step"))
-        }
+        self.simulation = SimulationView(content)
+        self.physics_view = PhysicsView(self.simulation.world_rect)
         self.project_buttons = {
             label: Button(pygame.Rect(30 + i * 180, 193, 160, 38), label)
             for i, label in enumerate(("Save project", "Load project", "Load demo"))
@@ -54,7 +53,8 @@ class RoboForgeApp:
         self.running = False
         self.config = RobotConfig()
         self.program = []
-        self.engine = PhysicsEngine(self.config)
+        self.level_id = "default"
+        self.engine = PhysicsEngine(self.config, LEVELS[self.level_id])
         self.runner = ProgramRunner(self.program)
         self.accumulator = 0.0
         self.step_target = None
@@ -68,6 +68,12 @@ class RoboForgeApp:
         self.step_target = None
         self.goal = False
         self.message = ""
+
+    def select_map(self, level_id):
+        self.level_id = level_id
+        self.simulation.selected_map = level_id
+        self.engine = PhysicsEngine(self.config, LEVELS[level_id])
+        self.reset_simulation()
 
     def _pause(self):
         self.runner.pause()
@@ -128,13 +134,13 @@ class RoboForgeApp:
     def _project_action(self, action):
         try:
             if action == "Save project":
-                save_project(PROJECT_PATH, self.config, self.program)
+                save_project(PROJECT_PATH, self.config, self.program, level_id=self.level_id)
                 self.message = f"Saved {PROJECT_PATH}"
             elif self.runner.state != State.RUNNING:
                 path = DEMO_PATH if action == "Load demo" else PROJECT_PATH
-                self.config, self.program = load_project(path)
+                self.config, self.program, level_id = load_project(path, include_level=True)
                 self.editor.reset_selection()
-                self.reset_simulation()
+                self.select_map(level_id)
                 self.message = f"Loaded {path.name}"
         except ValueError as error:
             self.message = str(error)
@@ -175,13 +181,14 @@ class RoboForgeApp:
                 self.page = self.editor.page_request
                 self.editor.page_request = None
         elif self.page == "Simulation":
-            self.sim_buttons["Run"].enabled = not playing
-            self.sim_buttons["Step"].enabled = not playing
-            self.sim_buttons["Pause"].enabled = playing
-            for action, button in self.sim_buttons.items():
-                if button.handle_event(event):
-                    self.playback(action)
-                    break
+            action = self.simulation.handle_event(event, engine_ready=True, playing=playing)
+            if action == "Map changed":
+                self.select_map(self.simulation.selected_map)
+            elif action == "Save project":
+                self._project_action(action)
+                self.notification.show("Project", self.message, "info")
+            elif action is not None:
+                self.playback(action)
         elif self.page == "My Projects":
             for action, button in self.project_buttons.items():
                 button.enabled = not playing or action == "Save project"
@@ -209,17 +216,9 @@ class RoboForgeApp:
             if playing:
                 self._label("Pause the simulation to edit blocks.", (30, 771))
         elif self.page == "Simulation":
-            self.sim_buttons["Run"].enabled = not playing
-            self.sim_buttons["Step"].enabled = not playing
-            self.sim_buttons["Pause"].enabled = playing
-            for button in self.sim_buttons.values():
-                button.draw(self.screen)
-            label = "GOAL REACHED" if self.goal else state.value
-            if state in (State.RUNNING, State.PAUSED) and not self.goal:
-                label += f"  |  Block {self.runner.index + 1}/{len(self.program)}"
-            self._label(label, (536, 103))
-            self.simulation.draw(self.screen, self.engine)
-            self._label(self.message or self.runner.error, (30, 746))
+            self.simulation.draw(self.screen, self.engine, self.runner, self.goal)
+            self.physics_view.draw(self.screen, self.engine)
+            self._label(self.message or self.runner.error, (340, 785))
         elif self.page == "My Projects":
             self._label("My Projects", (30, 105), title=True)
             self._label(f"Project file  {PROJECT_PATH}", (30, 153))

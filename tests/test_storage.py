@@ -33,3 +33,25 @@ def test_failed_save_keeps_previous_file(tmp_path):
     with pytest.raises(ValueError):
         save_project(path, RobotConfig(), [{"op": "JUMP"}])
     assert json.loads(path.read_text(encoding="utf-8"))["program"] == []
+
+
+def test_legacy_project_defaults_gripper_to_false(tmp_path):
+    path = tmp_path / "legacy.json"
+    save_project(path, RobotConfig(gripper=True), [])
+    data = json.loads(path.read_text(encoding="utf-8"))
+    del data["robot"]["gripper"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    config, program, level_id = load_project(path, include_level=True)
+    assert not config.gripper
+    assert program == []
+    assert level_id == "default"
+
+
+def test_rejects_non_boolean_gripper(tmp_path):
+    path = tmp_path / "project.json"
+    save_project(path, RobotConfig(), [])
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["robot"]["gripper"] = 1
+    path.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="booleans"):
+        load_project(path)

@@ -277,3 +277,38 @@ class ComponentCard:
                 if self.rect.collidepoint(event.pos):
                     return True
         return False
+
+class Popup:
+    def __init__(self, rect: pygame.Rect, title, header_color=theme.PRIMARY, background_color=theme.PANEL_BACKGROUND):
+        self.is_open = False
+        # popup panel
+        self.panel = Panel(rect, title, background_color, None, None, True, header_color)
+        # close button
+        self.close_button = Button(pygame.Rect(self.panel.rect.right - 48, self.panel.rect.y + 10, 32, 32), "X",
+                                   theme.PANEL_BACKGROUND, theme.SECONDARY, theme.TEXT_ON_BEIGE)
+
+    def show(self):
+        self.is_open = True
+
+    def handle_event(self, event: pygame.event.Event) -> bool:
+        if self.is_open == False:
+            return False
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                self.is_open = False
+                return True
+        if self.close_button.handle_event(event):
+            self.is_open = False
+            return True
+        return True
+
+    def draw(self, surface: pygame.Surface) -> None:
+        if self.is_open == True:
+            # background
+            overlay = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
+            overlay.fill(theme.TEXT_ON_BEIGE + (90,))
+            surface.blit(overlay, (0, 0))
+            # popup panel
+            self.panel.draw(surface)
+            # close button
+            self.close_button.draw(surface)

@@ -3,7 +3,7 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 os.environ["SDL_AUDIODRIVER"] = "dummy"
 
 import pygame
-from types import SimpleNamespace
+from roboforge.core.models import RobotConfig
 from roboforge.ui.builder_view import BuilderView
 
 def create_builder():
@@ -12,7 +12,7 @@ def create_builder():
 
     builder = BuilderView(pygame.Rect(0, 0, 1280, 800))
 
-    config = SimpleNamespace(
+    config = RobotConfig(
         name="Scout-01",
         wheels=True,
         battery=True,
@@ -41,7 +41,7 @@ def test_motor_power_maximum():
 def test_select_battery():
     builder, config = create_builder()
 
-    chassis_rect, left_wheel_rect, right_wheel_rect, battery_rect, sensor_rect = builder._get_robot_rects()
+    chassis_rect, left_wheel_rect, right_wheel_rect, battery_rect, sensor_rect, _ = builder._get_robot_rects()
 
     event = pygame.event.Event(pygame.MOUSEBUTTONDOWN,
                               {"button": 1, "pos": battery_rect.center})
@@ -55,7 +55,7 @@ def test_select_battery():
 def test_select_sensor():
     builder, config = create_builder()
 
-    chassis_rect, left_wheel_rect, right_wheel_rect, battery_rect, sensor_rect = builder._get_robot_rects()
+    chassis_rect, left_wheel_rect, right_wheel_rect, battery_rect, sensor_rect, _ = builder._get_robot_rects()
 
     event = pygame.event.Event(pygame.MOUSEBUTTONDOWN,
                               {"button": 1, "pos": sensor_rect.center})
@@ -68,7 +68,7 @@ def test_select_sensor():
 def test_select_wheels():
     builder, config = create_builder()
 
-    chassis_rect, left_wheel_rect, right_wheel_rect, battery_rect, sensor_rect = builder._get_robot_rects()
+    chassis_rect, left_wheel_rect, right_wheel_rect, battery_rect, sensor_rect, _ = builder._get_robot_rects()
 
     event = pygame.event.Event(pygame.MOUSEBUTTONDOWN,
                               {"button": 1, "pos": left_wheel_rect.center})
@@ -83,7 +83,7 @@ def test_battery_not_installed():
 
     config.battery = False
 
-    chassis_rect, left_wheel_rect, right_wheel_rect, battery_rect, sensor_rect = builder._get_robot_rects()
+    chassis_rect, left_wheel_rect, right_wheel_rect, battery_rect, sensor_rect, _ = builder._get_robot_rects()
 
     event = pygame.event.Event(pygame.MOUSEBUTTONDOWN,
                               {"button": 1, "pos": battery_rect.center})

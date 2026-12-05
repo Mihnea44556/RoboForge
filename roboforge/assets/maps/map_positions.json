@@ -1,0 +1,89 @@
+{
+  "coordinate_system": "PNG pixel coordinates, origin top-left; normalized center positions are fractions of final image dimensions.",
+  "maps": {
+    "tech_lab": {
+      "image_file": "tech_lab_map.png",
+      "image_size_px": [
+        1956,
+        1244
+      ],
+      "start": {
+        "pixel_center": [
+          138,
+          628
+        ],
+        "normalized_center": [
+          0.070552,
+          0.504823
+        ]
+      },
+      "goal": {
+        "pixel_center": [
+          1814,
+          627
+        ],
+        "normalized_center": [
+          0.927403,
+          0.504019
+        ]
+      },
+      "artwork": "Original uploaded pixels preserved; background outside map border removed; original portrait maps rotated 90 degrees to landscape."
+    },
+    "garden": {
+      "image_file": "garden_map.png",
+      "image_size_px": [
+        1984,
+        1276
+      ],
+      "start": {
+        "pixel_center": [
+          148,
+          633
+        ],
+        "normalized_center": [
+          0.074597,
+          0.496082
+        ]
+      },
+      "goal": {
+        "pixel_center": [
+          1826,
+          630
+        ],
+        "normalized_center": [
+          0.920363,
+          0.49373
+        ]
+      },
+      "artwork": "Original uploaded pixels preserved; background outside map border removed."
+    },
+    "city": {
+      "image_file": "city_map.png",
+      "image_size_px": [
+        1956,
+        1235
+      ],
+      "start": {
+        "pixel_center": [
+          147,
+          613
+        ],
+        "normalized_center": [
+          0.075153,
+          0.496356
+        ]
+      },
+      "goal": {
+        "pixel_center": [
+          1820,
+          614
+        ],
+        "normalized_center": [
+          0.93047,
+          0.497166
+        ]
+      },
+      "artwork": "Original uploaded pixels preserved; background outside map border removed; original portrait maps rotated 90 degrees to landscape."
+    }
+  }
+}

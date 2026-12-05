@@ -88,6 +88,7 @@ class ProgramView:
             "battery": self._load_image("battery.png", (42, 42)),
             "sensor": self._load_image("front_sensor.png", (43, 36)),
             "motor": self._load_image("wheel_side_view.png", (35, 44)),
+            "gripper": self._load_image("gripper_open.png", (42, 32)),
         }
         for button in self.sequence.values():
             button.font = self.small_font
@@ -327,10 +328,14 @@ class ProgramView:
             color = theme.PROGRAM_RIGHT
         elif op == "IF_OBSTACLE":
             color = theme.PROGRAM_SENSOR
+        elif op == "GRAB":
+            color = theme.PROGRAM_GRAB
+        elif op == "RELEASE":
+            color = theme.PROGRAM_RELEASE
         pygame.draw.rect(surface, color, rect, 0, 10)
         pygame.draw.rect(surface, color, pygame.Rect(rect.x + 22, rect.y - 5, 28, 12), 0, 4)
         text_color = theme.TEXT_ON_BLUE
-        if op == "TURN_RIGHT" or op == "IF_OBSTACLE":
+        if op in ("TURN_RIGHT", "IF_OBSTACLE", "RELEASE"):
             text_color = theme.TEXT_ON_BEIGE
         if selected:
             pygame.draw.rect(surface, theme.SECONDARY, rect, 3, 10)
@@ -345,6 +350,10 @@ class ProgramView:
             name = "Turn Right"
         elif op == "IF_OBSTACLE":
             name = "If Obstacle Ahead"
+        elif op == "GRAB":
+            name = "Grab"
+        elif op == "RELEASE":
+            name = "Release"
         font = self.font
         if rect.width < 200:
             font = self.small_font
@@ -361,16 +370,44 @@ class ProgramView:
     # robot configuration bar
     def _draw_robot_info(self, surface, config):
         panel = self.panels[2].rect
+
         if config is None:
-            self._label(surface, "Robot details available when connected to Builder.", (panel.x + 22, panel.y + 79))
+            self._label(
+                surface,
+                "Robot details available when connected to Builder.",
+                (panel.x + 22, panel.y + 79)
+            )
             return
-        self._draw_status(surface, "chassis", "Chassis", True, panel.x + 19, panel.y + 72)
-        self._draw_status(surface, "wheel", "Wheels", config.wheels, panel.x + 185, panel.y + 72)
-        self._draw_status(surface, "battery", "Battery", config.battery, panel.x + 353, panel.y + 72)
-        self._draw_status(surface, "sensor", "Sensor", config.front_sensor, panel.x + 521, panel.y + 72)
-        surface.blit(self.images["motor"], (panel.x + 703, panel.y + 68))
-        self._label(surface, "Motor", (panel.x + 752, panel.y + 70))
-        self._label(surface, str(round(config.motor_power, 1)) + "x", (panel.x + 752, panel.y + 92))
+
+        items = (
+            ("chassis", "Chassis", True),
+            ("wheel", "Wheels", config.wheels),
+            ("battery", "Battery", config.battery),
+            ("sensor", "Sensor", config.front_sensor),
+            ("gripper", "Gripper", config.gripper)
+        )
+
+        spacing = (panel.width - 32) / 6
+        y = panel.y + 72
+
+        for index, (icon, name, installed) in enumerate(items):
+            x = round(panel.x + 16 + index * spacing)
+            self._draw_status(surface, icon, name, installed, x, y)
+
+        motor_x = round(panel.x + 16 + 5 * spacing)
+        surface.blit(self.images["motor"], (motor_x, y - 4))
+        surface.blit(
+            self.status_font.render("Motor", True, theme.TEXT_ON_BEIGE),
+            (motor_x + 49, y)
+        )
+        surface.blit(
+            self.small_font.render(
+                f"{config.motor_power:.1f}x",
+                True,
+                theme.PRIMARY
+            ),
+            (motor_x + 49, y + 23)
+        )
 
     def _draw_status(self, surface, icon, name, installed, x, y):
         surface.blit(self.images[icon], (x, y))
@@ -398,12 +435,50 @@ class ProgramView:
             button.enabled = not self.locked and len(program) < MAX_BLOCKS
             self._draw_block(surface, button.rect, op)
         # palette robot image
-        robot_x = self.panels[0].rect.centerx - self.images["robot"].get_width() // 2
-        surface.blit(self.images["robot"], (robot_x, self.panels[0].rect.y + 464))
-        text = self.font.render("Drag blocks", True, theme.TEXT_ON_BEIGE)
-        surface.blit(text, (self.panels[0].rect.centerx - text.get_width() // 2, self.panels[0].rect.y + 594))
-        text = self.font.render("into workspace", True, theme.TEXT_ON_BEIGE)
-        surface.blit(text, (self.panels[0].rect.centerx - text.get_width() // 2, self.panels[0].rect.y + 619))
+        panel = self.panels[0].rect
+        hint_top = panel.bottom - 64
+
+        control_bottom = max(
+            self.movement_rect.bottom,
+            self.sensors_rect.bottom,
+            self.all_rect.bottom,
+            self.gripper_rect.bottom,
+            *(
+                button.rect.bottom
+                for op, button in self.palette.items()
+                if self._visible(op)
+            )
+        )
+
+        image_area = pygame.Rect(
+            panel.x + 12,
+            control_bottom + 12,
+            panel.width - 24,
+            max(1, hint_top - control_bottom - 36)
+        )
+
+        original = self.images["robot"]
+        scale = min(
+            1.0,
+            image_area.width / original.get_width(),
+            image_area.height / original.get_height()
+        )
+        size = (
+            max(1, round(original.get_width() * scale)),
+            max(1, round(original.get_height() * scale))
+        )
+        image = pygame.transform.smoothscale(original, size)
+        surface.blit(image, image.get_rect(center=image_area.center))
+
+        for index, line in enumerate(("Drag blocks", "into workspace")):
+            text = self.font.render(line, True, theme.TEXT_ON_BEIGE)
+            rect = text.get_rect(
+                midtop=(
+                    panel.centerx,
+                    hint_top + index * self.font.get_linesize()
+                )
+            )
+            surface.blit(text, rect)
         for button in self.sequence.values():
             button.enabled = not self.locked
             button.draw(surface)
@@ -421,7 +496,7 @@ class ProgramView:
                 break
             block = program[index]
             details = (
-                f"{block['distance']:g} px" if block["op"] == "IF_OBSTACLE"
+                f"{block['distance']:g} units" if block["op"] == "IF_OBSTACLE"
                 else "" if block["op"] in INTERACTION_OPS
                 else f"{block['power']:.2f} power   {block['duration']:.1f} s"
             )
@@ -471,4 +546,4 @@ class ProgramView:
         self._label(surface, f"Power  {atomic['power']:.2f}", (panel.x + 20, panel.y + 150))
         self._label(surface, f"Duration  {atomic['duration']:.1f} s", (panel.x + 20, panel.y + 246))
         if conditional:
-            self._label(surface, f"Range  {block['distance']:g} px", (panel.x + 20, panel.y + 343))
+            self._label(surface, f"Range  {block['distance']:g} units", (panel.x + 20, panel.y + 343))

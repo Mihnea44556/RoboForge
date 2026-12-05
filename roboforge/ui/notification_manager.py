@@ -1,6 +1,6 @@
 import pygame
 
-from roboforge.core.programming import MAX_BLOCKS
+from roboforge.core.programming import INTERACTION_OPS, MAX_BLOCKS
 
 
 # notification messages
@@ -14,6 +14,9 @@ MESSAGES = {
     "drop_outside": ("Invalid drop!", "Drop the component inside Robot Workspace\nto install it.", "warning"),
     "missing_movement": ("Robot cannot move!", "Install both Wheels and Battery in Builder\nbefore running the robot.", "warning"),
     "sensor_missing": ("Sensor missing!", "Your program uses If Obstacle Ahead,\nbut the Front Sensor is not installed.", "warning"),
+    "gripper_missing": ("Gripper missing!", "Install a Gripper in Builder\nbefore using Grab or Release blocks.", "warning"),
+    "wheels_missing": ("Wheels missing!","Install Wheels in Builder\nbefore running movement blocks.","warning"),
+    "battery_missing": ("Battery missing!", "Install a Battery in Builder\nbefore running movement or Grab blocks.","warning"),
 
     # programming
     "program_cleared": ("Program cleared!", "All program blocks were removed.", "info"),
@@ -29,6 +32,9 @@ MESSAGES = {
     # projects
     "project_saved": ("Project saved!", "Robot and program saved to {filename}.", "success"),
     "project_loaded": ("Project loaded!", "{filename} was loaded successfully.", "success"),
+    "no_saved_projects": ("No saved projects!", "Create and save a project before\nusing Open, Rename or Delete.", "warning"),
+    "project_not_selected": ("Select a project!", "Select a saved project before\nusing Open, Rename or Delete.", "warning"),
+
 }
 
 
@@ -92,16 +98,62 @@ class NotificationManager:
 
         return changed
 
-    def programming_event(self, event, view, program):
-        # check program limit
+    def programming_event(self, event, view, program, config=None):
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-            if len(program) >= MAX_BLOCKS and not view.locked:
+            if not view.locked:
                 for op, button in view.palette.items():
                     if not view._visible(op):
                         continue
-                    if button.rect.collidepoint(event.pos):
+
+                    if not button.rect.collidepoint(event.pos):
+                        continue
+
+                    if (
+                            config is not None
+                            and op in INTERACTION_OPS
+                            and not config.gripper
+                    ):
+                        button.is_pressed = False
+                        view.dragged_op = None
+                        view.dragged_index = None
+                        view.drag_active = False
+                        self.show("gripper_missing")
+                        return False
+
+                    if (
+                            config is not None
+                            and op == "IF_OBSTACLE"
+                            and not config.front_sensor
+                    ):
+                        button.is_pressed = False
+                        view.dragged_op = None
+                        view.dragged_index = None
+                        view.drag_active = False
+                        self.show("sensor_missing")
+                        return False
+
+                    needs_wheels = op in ("DRIVE", "TURN_LEFT", "TURN_RIGHT")
+                    needs_battery = needs_wheels or op == "GRAB"
+
+                    if config is not None and needs_wheels and not config.wheels:
+                        button.is_pressed = False
+                        view.dragged_op = None
+                        view.dragged_index = None
+                        view.drag_active = False
+                        self.show("wheels_missing")
+                        return False
+
+                    if config is not None and needs_battery and not config.battery:
+                        button.is_pressed = False
+                        view.dragged_op = None
+                        view.dragged_index = None
+                        view.drag_active = False
+                        self.show("battery_missing")
+                        return False
+
+                    if len(program) >= MAX_BLOCKS:
                         self.show("block_limit", limit=MAX_BLOCKS)
-                        break
+                        return False
 
         old_length = len(program)
         changed = view.handle_event(event, program)
@@ -139,3 +191,58 @@ class NotificationManager:
                         return None
 
         return action
+
+    def check_sensor_program(self, program, config) -> bool:
+        """Warn when conditional blocks require an absent front sensor"""
+        if not config.front_sensor and any(
+                block["op"] == "IF_OBSTACLE"
+                for block in program
+        ):
+            self.show("sensor_missing")
+            return False
+
+        return True
+
+    def check_gripper_program(self, program, config) -> bool:
+        """Warn when interaction blocks require an absent gripper"""
+        requires_gripper = any(
+            block["op"] in INTERACTION_OPS
+            for block in program
+        )
+
+        if requires_gripper and not config.gripper:
+            self.show("gripper_missing")
+            return False
+
+        return True
+
+    def check_motor_components(self, program, config) -> bool:
+        """Check components required by movement and grab instructions"""
+
+        def contains_movement(block):
+            if block["op"] in ("DRIVE", "TURN_LEFT", "TURN_RIGHT"):
+                return True
+
+            if block["op"] == "IF_OBSTACLE":
+                return (
+                        contains_movement(block["then"])
+                        or contains_movement(block["else"])
+                )
+
+            return False
+
+        needs_movement = any(contains_movement(block) for block in program)
+        needs_battery = needs_movement or any(
+            block["op"] == "GRAB"
+            for block in program
+        )
+
+        if needs_movement and not config.wheels:
+            self.show("wheels_missing")
+            return False
+
+        if needs_battery and not config.battery:
+            self.show("battery_missing")
+            return False
+
+        return True

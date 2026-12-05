@@ -4,9 +4,9 @@ from math import isfinite
 @dataclass
 class RobotConfig:
     name: str = "Scout-01"
-    wheels: bool = True
-    battery: bool = True
-    front_sensor: bool = True
+    wheels: bool = False
+    battery: bool = False
+    front_sensor: bool = False
     motor_power: float = 1.0
     gripper: bool = False
 

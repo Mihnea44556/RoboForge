@@ -5,6 +5,16 @@ from roboforge.core.models import RobotConfig
 from roboforge.core.physics_engine import FIXED_DT, PhysicsEngine
 import roboforge.core.physics_engine as physics_module
 
+def equipped_config(**changes):
+    """Create an equipped robot with explicit per-test overrides"""
+    values = {
+        "wheels": True,
+        "battery": True,
+        "front_sensor": True
+    }
+    values.update(changes)
+    return RobotConfig(**values)
+
 @pytest.fixture
 def empty_level():
     """Provide an isolated world without obstacles or a goal"""
@@ -21,19 +31,21 @@ def advance(engine, steps=30):
     for _ in range(steps):
         engine.step(FIXED_DT)
 
+
 def test_default_config():
     config = RobotConfig()
 
     assert config.name == "Scout-01"
-    assert config.wheels is True
-    assert config.battery is True
-    assert config.front_sensor is True
+    assert config.wheels is False
+    assert config.battery is False
+    assert config.front_sensor is False
+    assert config.gripper is False
     assert config.motor_power == 1.0
 
 
 @pytest.mark.parametrize("power", [0.5, 1.0, 1.5])
 def test_valid_motor_power(power):
-    config = RobotConfig(motor_power=power)
+    config = equipped_config(motor_power=power)
 
     assert config.motor_power == power
 
@@ -44,12 +56,12 @@ def test_valid_motor_power(power):
 )
 def test_invalid_motor_power(power):
     with pytest.raises(ValueError):
-        RobotConfig(motor_power=power)
+        equipped_config(motor_power=power)
 
 
 @pytest.mark.parametrize("drive", [-1.0, 1.0])
 def test_drive_moves_in_expected_direction(empty_level, drive):
-    engine = PhysicsEngine(RobotConfig(), empty_level)
+    engine = PhysicsEngine(equipped_config(), empty_level)
     initial_x = engine.get_snapshot()["robot"]["position"][0]
 
     engine.set_controls(drive, 0.0)
@@ -64,7 +76,7 @@ def test_drive_moves_in_expected_direction(empty_level, drive):
 
 @pytest.mark.parametrize("turn", [-1.0, 1.0])
 def test_turn_changes_angular_motion(empty_level, turn):
-    engine = PhysicsEngine(RobotConfig(), empty_level)
+    engine = PhysicsEngine(equipped_config(), empty_level)
 
     engine.set_controls(0.0, turn)
     advance(engine)
@@ -76,7 +88,7 @@ def test_turn_changes_angular_motion(empty_level, turn):
 
 
 def test_zero_controls_leave_stationary_robot_still(empty_level):
-    engine = PhysicsEngine(RobotConfig(), empty_level)
+    engine = PhysicsEngine(equipped_config(), empty_level)
 
     engine.set_controls(0.0, 0.0)
     advance(engine)
@@ -91,7 +103,7 @@ def test_zero_controls_leave_stationary_robot_still(empty_level):
 
 @pytest.mark.parametrize("missing_component", ["wheels", "battery"])
 def test_missing_component_disables_motors(empty_level, missing_component):
-    config = RobotConfig(**{missing_component: False})
+    config = equipped_config(**{missing_component: False})
     engine = PhysicsEngine(config, empty_level)
 
     engine.set_controls(1.0, 1.0)
@@ -106,8 +118,8 @@ def test_missing_component_disables_motors(empty_level, missing_component):
 
 
 def test_motor_power_increases_acceleration(empty_level):
-    weak_engine = PhysicsEngine(RobotConfig(motor_power=0.5), empty_level)
-    strong_engine = PhysicsEngine(RobotConfig(motor_power=1.5), empty_level)
+    weak_engine = PhysicsEngine(equipped_config(motor_power=0.5), empty_level)
+    strong_engine = PhysicsEngine(equipped_config(motor_power=1.5), empty_level)
 
     weak_engine.set_controls(1.0, 0.0)
     strong_engine.set_controls(1.0, 0.0)
@@ -123,7 +135,7 @@ def test_motor_power_increases_acceleration(empty_level):
 
 
 def test_reset_restores_pose_and_clears_controls(empty_level):
-    engine = PhysicsEngine(RobotConfig(), empty_level)
+    engine = PhysicsEngine(equipped_config(), empty_level)
     initial_robot = engine.get_snapshot()["robot"]
 
     engine.set_controls(1.0, 1.0)
@@ -148,9 +160,9 @@ def test_reset_restores_pose_and_clears_controls(empty_level):
 
 
 def test_reset_accepts_new_configuration(empty_level):
-    engine = PhysicsEngine(RobotConfig(), empty_level)
+    engine = PhysicsEngine(equipped_config(), empty_level)
 
-    engine.reset(RobotConfig(battery=False))
+    engine.reset(equipped_config(battery=False))
     engine.set_controls(1.0, 1.0)
     advance(engine)
 
@@ -162,7 +174,7 @@ def test_reset_accepts_new_configuration(empty_level):
 
 
 def test_snapshot_is_independent_of_engine_state(empty_level):
-    engine = PhysicsEngine(RobotConfig(), empty_level)
+    engine = PhysicsEngine(equipped_config(), empty_level)
     snapshot = engine.get_snapshot()
 
     snapshot["robot"]["position"] = (999.0, 999.0)
@@ -175,7 +187,7 @@ def test_snapshot_is_independent_of_engine_state(empty_level):
 
 def test_robot_cannot_cross_boundary_wall(empty_level):
     empty_level["robot_start"] = (820.0, 270.0)
-    engine = PhysicsEngine(RobotConfig(), empty_level)
+    engine = PhysicsEngine(equipped_config(), empty_level)
     engine.set_controls(1.0, 0.0)
 
     for _ in range(360):
@@ -193,7 +205,7 @@ def test_robot_collides_with_static_obstacle(empty_level):
     empty_level["obstacles"] = (
         ((260.0, 270.0), (40.0, 120.0)),
     )
-    engine = PhysicsEngine(RobotConfig(), empty_level)
+    engine = PhysicsEngine(equipped_config(), empty_level)
     initial_obstacles = engine.get_snapshot()["obstacles"]
     engine.set_controls(1.0, 0.0)
 
@@ -212,7 +224,7 @@ def test_sensor_reports_known_distance(empty_level):
     empty_level["obstacles"] = (
         ((260.0, 270.0), (40.0, 80.0)),
     )
-    engine = PhysicsEngine(RobotConfig(), empty_level)
+    engine = PhysicsEngine(equipped_config(), empty_level)
 
     # Robot front: 140 + 26 = 166
     # Obstacle front-facing edge: 260 - 20 = 240
@@ -222,7 +234,7 @@ def test_sensor_respects_maximum_range(empty_level):
     empty_level["obstacles"] = (
         ((260.0, 270.0), (40.0, 80.0)),
     )
-    engine = PhysicsEngine(RobotConfig(), empty_level)
+    engine = PhysicsEngine(equipped_config(), empty_level)
 
     assert engine.sense_front(max_distance=50.0) is None
     assert engine.sense_front(max_distance=100.0) == pytest.approx(
@@ -230,7 +242,7 @@ def test_sensor_respects_maximum_range(empty_level):
     )
 
 def test_clear_sensor_ignores_robot_itself(empty_level):
-    engine = PhysicsEngine(RobotConfig(), empty_level)
+    engine = PhysicsEngine(equipped_config(), empty_level)
 
     # Boundary walls are outside the default sensor range
     assert engine.sense_front() is None
@@ -240,7 +252,7 @@ def test_sensor_follows_robot_orientation(empty_level):
     empty_level["obstacles"] = (
         ((140.0, 390.0), (80.0, 40.0)),
     )
-    engine = PhysicsEngine(RobotConfig(), empty_level)
+    engine = PhysicsEngine(equipped_config(), empty_level)
 
     # Facing downward: front y = 296, obstacle top y = 370
     assert engine.sense_front() == pytest.approx(74.0, abs=0.1)
@@ -250,7 +262,7 @@ def test_missing_sensor_returns_none(empty_level):
         ((260.0, 270.0), (40.0, 80.0)),
     )
     engine = PhysicsEngine(
-        RobotConfig(front_sensor=False),
+        equipped_config(front_sensor=False),
         empty_level,
     )
 
@@ -258,13 +270,13 @@ def test_missing_sensor_returns_none(empty_level):
 
 def test_sensor_ignores_goal_region(empty_level):
     empty_level["goal"] = ((220.0, 270.0), (40.0, 80.0))
-    engine = PhysicsEngine(RobotConfig(), empty_level)
+    engine = PhysicsEngine(equipped_config(), empty_level)
 
     assert engine.sense_front() is None
 
 def test_goal_requires_actual_robot_overlap(empty_level):
     empty_level["goal"] = ((260.0, 270.0), (40.0, 80.0))
-    engine = PhysicsEngine(RobotConfig(), empty_level)
+    engine = PhysicsEngine(equipped_config(), empty_level)
 
     assert engine.goal_reached() is False
 
@@ -292,7 +304,7 @@ def test_goal_requires_actual_robot_overlap(empty_level):
     assert engine.goal_reached() is False
 
 def test_level_without_goal_reports_false(empty_level):
-    engine = PhysicsEngine(RobotConfig(), empty_level)
+    engine = PhysicsEngine(equipped_config(), empty_level)
 
     assert engine.goal_reached() is False
 
@@ -312,7 +324,7 @@ def test_speed_limits_and_finite_state(empty_level, monkeypatch, drive, turn):
     monkeypatch.setattr(physics_module, "MAX_LINEAR_SPEED", 30.0)
     monkeypatch.setattr(physics_module, "MAX_ANGULAR_SPEED", 0.5)
 
-    engine = PhysicsEngine(RobotConfig(), empty_level)
+    engine = PhysicsEngine(equipped_config(), empty_level)
     engine.set_controls(drive, turn)
 
     for _ in range(240):
@@ -350,13 +362,13 @@ def crate_level(empty_level):
 
 
 def test_level_without_crates(empty_level):
-    engine = PhysicsEngine(RobotConfig(), empty_level)
+    engine = PhysicsEngine(equipped_config(), empty_level)
 
     assert engine.get_snapshot()["crates"] == ()
 
 
 def test_robot_pushes_crate(crate_level):
-    engine = PhysicsEngine(RobotConfig(), crate_level)
+    engine = PhysicsEngine(equipped_config(), crate_level)
     engine.set_controls(1.0, 0.0)
 
     for _ in range(240):
@@ -374,14 +386,14 @@ def test_robot_pushes_crate(crate_level):
 
 
 def test_sensor_detects_crate(crate_level):
-    engine = PhysicsEngine(RobotConfig(), crate_level)
+    engine = PhysicsEngine(equipped_config(), crate_level)
 
     # Crate left edge 220 minus robot front 166
     assert engine.sense_front() == pytest.approx(54.0, abs=0.1)
 
 
 def test_reset_restores_crate(crate_level):
-    engine = PhysicsEngine(RobotConfig(), crate_level)
+    engine = PhysicsEngine(equipped_config(), crate_level)
     engine.set_controls(1.0, 0.0)
     advance(engine, steps=240)
 
@@ -398,7 +410,7 @@ def test_reset_restores_crate(crate_level):
 
 
 def test_crate_snapshot_is_independent(crate_level):
-    engine = PhysicsEngine(RobotConfig(), crate_level)
+    engine = PhysicsEngine(equipped_config(), crate_level)
     snapshot = engine.get_snapshot()
     snapshot["crates"][0]["position"] = (999.0, 999.0)
 
@@ -412,7 +424,7 @@ def test_duplicate_crate_ids_rejected(crate_level):
     crate_level["crates"] = (crate, dict(crate))
 
     with pytest.raises(ValueError, match="Duplicate crate ID"):
-        PhysicsEngine(RobotConfig(), crate_level)
+        PhysicsEngine(equipped_config(), crate_level)
 
 @pytest.fixture
 def grab_level(crate_level):
@@ -426,7 +438,7 @@ def test_gripper_absent_by_default():
 
 
 def test_grab_attaches_without_teleporting(grab_level):
-    engine = PhysicsEngine(RobotConfig(gripper=True), grab_level)
+    engine = PhysicsEngine(equipped_config(gripper=True), grab_level)
     before = engine.get_snapshot()["crates"][0]["position"]
 
     assert engine.try_grab() is True
@@ -443,8 +455,8 @@ def test_grab_attaches_without_teleporting(grab_level):
 @pytest.mark.parametrize(
     "config",
     [
-        RobotConfig(gripper=False),
-        RobotConfig(gripper=True, battery=False),
+        equipped_config(gripper=False),
+        equipped_config(gripper=True, battery=False),
     ]
 )
 def test_grab_requires_gripper_and_battery(grab_level, config):
@@ -463,7 +475,7 @@ def test_grab_requires_gripper_and_battery(grab_level, config):
 )
 def test_grab_rejects_out_of_range_or_sideways_crate(grab_level, position):
     grab_level["crates"][0]["position"] = position
-    engine = PhysicsEngine(RobotConfig(gripper=True), grab_level)
+    engine = PhysicsEngine(equipped_config(gripper=True), grab_level)
 
     assert engine.try_grab() is False
 
@@ -472,13 +484,13 @@ def test_grab_cannot_reach_through_obstacle(grab_level):
     grab_level["obstacles"] = (
         ((180.0, 270.0), (4.0, 80.0)),
     )
-    engine = PhysicsEngine(RobotConfig(gripper=True), grab_level)
+    engine = PhysicsEngine(equipped_config(gripper=True), grab_level)
 
     assert engine.try_grab() is False
 
 
 def test_held_crate_follows_translation_and_rotation(grab_level):
-    engine = PhysicsEngine(RobotConfig(gripper=True), grab_level)
+    engine = PhysicsEngine(equipped_config(gripper=True), grab_level)
     assert engine.try_grab() is True
 
     engine.set_controls(1.0, 0.5)
@@ -503,7 +515,7 @@ def test_held_crate_follows_translation_and_rotation(grab_level):
 
 
 def test_release_preserves_crate_motion(grab_level):
-    engine = PhysicsEngine(RobotConfig(gripper=True), grab_level)
+    engine = PhysicsEngine(equipped_config(gripper=True), grab_level)
     assert engine.try_grab() is True
 
     engine.set_controls(1.0, 0.0)
@@ -537,7 +549,7 @@ def test_release_preserves_crate_motion(grab_level):
 
 
 def test_reset_while_carrying_restores_initial_state(grab_level):
-    engine = PhysicsEngine(RobotConfig(gripper=True), grab_level)
+    engine = PhysicsEngine(equipped_config(gripper=True), grab_level)
     assert engine.try_grab() is True
 
     engine.set_controls(1.0, 0.5)

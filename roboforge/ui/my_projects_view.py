@@ -56,9 +56,6 @@ class MyProjectsView:
         self.new_button = Button(pygame.Rect(x + 728, y + 79, 220, 48), "")
         self.save_button = Button(pygame.Rect(x + 962, y + 79, 252, 48), "",
                                   theme.PANEL_BACKGROUND, theme.BACKGROUND, theme.TEXT_ON_BEIGE)
-        self.save_as_button = Button(pygame.Rect(x + 1078, y + 23, 136, 40), "Save As")
-        self.demo_button = Button(pygame.Rect(x + 930, y + 23, 136, 40), "Load Demo")
-        self.legacy_button = Button(pygame.Rect(x + 728, y + 23, 190, 40), "Open Legacy Save")
         self.open_button = Button(pygame.Rect(self.details_panel.rect.x + 20,
                                               self.details_panel.rect.y + 370, 290, 44), "Open Project")
         self.rename_button = Button(pygame.Rect(self.details_panel.rect.x + 20,
@@ -198,6 +195,20 @@ class MyProjectsView:
             return self._handle_popup(event)
 
         if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            project_buttons = (
+                self.open_button,
+                self.rename_button,
+                self.delete_button
+            )
+
+            if any(button.rect.collidepoint(event.pos) for button in project_buttons):
+                if not projects:
+                    return ("no_saved_projects",)
+
+                if self._selected_project(projects) is None:
+                    return ("project_not_selected",)
+
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             for i in range(len(self.cards)):
                 index = self.page * 6 + i
                 if index < len(projects) and self.cards[i].collidepoint(event.pos):
@@ -213,13 +224,6 @@ class MyProjectsView:
             self.page += 1
             return None
 
-        if self.save_as_button.handle_event(event):
-            self.show_save_dialog(self.current_name)
-            return None
-        if self.demo_button.handle_event(event):
-            return ("demo",)
-        if self.legacy_button.handle_event(event):
-            return ("legacy",)
         if self.new_button.handle_event(event):
             self._open_dialog("new")
             return None
@@ -254,9 +258,6 @@ class MyProjectsView:
                         self.banner_rect.x + 32, self.banner_rect.y + 84,
                         self.body_font, theme.TEXT_ON_BLUE)
         surface.blit(self.banner_robot, (self.banner_rect.x + 565, self.banner_rect.y + 10))
-        self.save_as_button.draw(surface)
-        self.demo_button.draw(surface)
-        self.legacy_button.draw(surface)
         self.new_button.draw(surface)
         self.save_button.draw(surface)
         self._draw_icon_button(surface, self.new_button, self.add_image, "New Project")

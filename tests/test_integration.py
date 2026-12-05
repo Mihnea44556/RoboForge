@@ -10,17 +10,43 @@ from roboforge.app import DEMO_PATH, FIXED_DT, RoboForgeApp
 from roboforge.core.physics_engine import PhysicsEngine
 from roboforge.core.programming import State
 from roboforge.core.storage import load_project
+from roboforge.core.models import RobotConfig
 
 
 DRIVE = {"op": "DRIVE", "power": 1, "duration": 0.1}
 
 
 @pytest.fixture
-def app(tmp_path, monkeypatch):
-    monkeypatch.setattr("roboforge.app.PROJECT_DIRECTORY", tmp_path / "projects")
+def startup_app(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "roboforge.app.PROJECT_DIRECTORY",
+        tmp_path / "projects"
+    )
+    monkeypatch.setattr(
+        "roboforge.ui.settings_popup.SettingsPopup._load_settings",
+        lambda self: None
+    )
+
     instance = RoboForgeApp()
-    yield instance
-    pygame.quit()
+    instance.settings.settings_path = tmp_path / "settings.json"
+
+    try:
+        yield instance
+    finally:
+        pygame.quit()
+
+
+@pytest.fixture
+def app(startup_app):
+    """Provide an explicitly equipped robot on a deterministic test map"""
+    startup_app.config = RobotConfig(
+        wheels=True,
+        battery=True,
+        front_sensor=True
+    )
+    startup_app.select_map("default")
+    startup_app.saved_project = startup_app._project_content()
+    return startup_app
 
 
 def test_step_stops_at_conditional_boundary(app):
@@ -46,11 +72,22 @@ def test_step_stops_at_conditional_boundary(app):
 
 
 def test_builder_configuration_reaches_physics(app):
-    app.config.wheels = False
+    app.page = "Builder"
+    click(app, app.builder.wheels_card.rect)
+    click(app, app.builder.remove_button.rect)
+
+    assert app.config.wheels is False
+    assert app.engine.get_snapshot()["config"]["wheels"] is False
+
+    position = app.engine.get_snapshot()["robot"]["position"]
     app.program = [DRIVE]
     app.playback("Run")
-    app.advance(1)
-    assert app.engine.get_snapshot()["robot"]["position"] == (140, 270)
+    app.advance(FIXED_DT)
+
+    assert app.runner.state == State.IDLE
+    assert app.engine.get_snapshot()["robot"]["position"] == position
+    assert app.notification.is_open
+    assert app.notification.panel.title == "Wheels missing!"
 
 
 def test_navigation_and_demo_render(app):
@@ -196,20 +233,29 @@ def test_keyboard_mode_grabs_drives_and_releases(app, monkeypatch):
     assert app.engine.get_snapshot()["robot"]["position"] == position
 
 
-def test_simulation_reports_missing_sensor_at_block_entry(app):
-    app.page = "Simulation"
+@pytest.mark.parametrize("action", ["Run", "Step"])
+def test_missing_sensor_blocks_program_before_execution(app, action):
     app.config.front_sensor = False
     app.program = [
         DRIVE,
-        {"op": "IF_OBSTACLE", "distance": 90, "then": DRIVE, "else": DRIVE},
+        {
+            "op": "IF_OBSTACLE",
+            "distance": 90,
+            "then": DRIVE,
+            "else": DRIVE
+        }
     ]
-    click(app, app.simulation.buttons["Run"].rect)
+    app.engine.reset(app.config)
+    position = app.engine.get_snapshot()["robot"]["position"]
+
+    app.playback(action)
     app.advance(12 * FIXED_DT)
-    assert app.runner.index == 1
-    assert app.runner.state == State.RUNNING
-    app.advance(FIXED_DT)
-    assert app.runner.state == State.ERROR
-    assert "front sensor" in app.runner.error
+
+    assert app.runner.state == State.IDLE
+    assert app.runner.index == 0
+    assert app.engine.get_snapshot()["robot"]["position"] == position
+    assert app.notification.is_open
+    assert app.notification.panel.title == "Sensor missing!"
 
 
 def test_programmed_interactions_step_and_reset(app):
@@ -238,6 +284,8 @@ def test_programmed_interactions_step_and_reset(app):
 
 def test_gripper_palette_has_no_movement_settings(app):
     app.page = "Programming"
+    app.config.gripper = True
+    app.engine.reset(app.config)
     click(app, app.editor.gripper_rect)
     click(app, app.editor.palette["GRAB"].rect)
     assert app.program == [{"op": "GRAB"}]
@@ -288,3 +336,162 @@ def test_settings_apply_in_app(app, tmp_path):
     app.notices.show("empty_program")
     assert app.notification.is_open
     assert app.settings.settings_path.exists()
+
+def test_real_startup_uses_garden_and_only_chassis(startup_app):
+    app = startup_app
+
+    assert app.level_id == "garden"
+    assert app.simulation.selected_map == "garden"
+    assert app.simulation.map_ids == ["garden", "city", "tech_lab"]
+    assert app.config.wheels is False
+    assert app.config.battery is False
+    assert app.config.front_sensor is False
+    assert app.config.gripper is False
+    assert app.engine.get_snapshot()["config"]["wheels"] is False
+
+
+@pytest.mark.parametrize(
+    "component,op,title",
+    [
+        ("wheels", "DRIVE", "Wheels missing!"),
+        ("battery", "DRIVE", "Battery missing!"),
+        ("front_sensor", "IF_OBSTACLE", "Sensor missing!"),
+        ("gripper", "GRAB", "Gripper missing!"),
+        ("gripper", "RELEASE", "Gripper missing!"),
+        ("battery", "GRAB", "Battery missing!")
+    ]
+)
+@pytest.mark.parametrize("drag", [False, True])
+def test_palette_rejects_missing_components(app, component, op, title, drag):
+    app.page = "Programming"
+    app.config.gripper = True
+    setattr(app.config, component, False)
+
+    start = app.editor.palette[op].rect.center
+    target = app.editor.rows[0].center
+
+    if drag:
+        app.handle_event(
+            pygame.event.Event(
+                pygame.MOUSEBUTTONDOWN,
+                button=1,
+                pos=start
+            )
+        )
+        app.handle_event(
+            pygame.event.Event(pygame.MOUSEMOTION, pos=target)
+        )
+        app.handle_event(
+            pygame.event.Event(
+                pygame.MOUSEBUTTONUP,
+                button=1,
+                pos=target
+            )
+        )
+    else:
+        click(app, app.editor.palette[op].rect)
+
+    assert app.program == []
+    assert app.notification.is_open
+    assert app.notification.panel.title == title
+
+
+@pytest.mark.parametrize("action", ["Run", "Step"])
+@pytest.mark.parametrize(
+    "component,block,title",
+    [
+        ("wheels", DRIVE, "Wheels missing!"),
+        ("battery", DRIVE, "Battery missing!"),
+        ("gripper", {"op": "GRAB"}, "Gripper missing!"),
+        ("battery", {"op": "GRAB"}, "Battery missing!")
+    ]
+)
+def test_playback_rejects_missing_components(app, action, component, block, title):
+    app.config.gripper = True
+    setattr(app.config, component, False)
+    app.program = [dict(block)]
+    app.engine.reset(app.config)
+    position = app.engine.get_snapshot()["robot"]["position"]
+
+    app.playback(action)
+    app.advance(FIXED_DT)
+
+    assert app.runner.state == State.IDLE
+    assert app.engine.get_snapshot()["robot"]["position"] == position
+    assert app.notification.panel.title == title
+
+
+@pytest.mark.parametrize(
+    "button_name",
+    ["open_button", "rename_button", "delete_button"]
+)
+def test_project_actions_warn_when_library_is_empty(app, button_name):
+    app.page = "My Projects"
+
+    click(app, getattr(app.projects_view, button_name).rect)
+
+    assert app.projects == []
+    assert app.notification.is_open
+    assert app.notification.panel.title == "No saved projects!"
+
+
+def test_clean_application_closes_without_confirmation(startup_app):
+    startup_app.running = True
+
+    startup_app.handle_event(pygame.event.Event(pygame.QUIT))
+
+    assert startup_app.running is False
+    assert startup_app.unsaved_popup.is_open is False
+
+
+def test_cancel_exit_preserves_unsaved_program(startup_app):
+    app = startup_app
+    app.running = True
+    app.program = [dict(DRIVE)]
+
+    app.handle_event(pygame.event.Event(pygame.QUIT))
+
+    assert app.running is True
+    assert app.unsaved_popup.is_open
+    click(app, app.unsaved_buttons["Cancel"].rect)
+
+    assert app.running is True
+    assert app.pending_project_action is None
+    assert app.program == [DRIVE]
+
+
+def test_discard_exit_does_not_save(startup_app):
+    app = startup_app
+    app.running = True
+    app.program = [dict(DRIVE)]
+
+    app.handle_event(pygame.event.Event(pygame.QUIT))
+    click(app, app.unsaved_buttons["Discard"].rect)
+
+    assert app.running is False
+    assert not app.library.directory.exists()
+
+
+def test_save_before_exit_preserves_program(startup_app):
+    app = startup_app
+    app.running = True
+    app.program = [dict(DRIVE)]
+
+    app.handle_event(pygame.event.Event(pygame.QUIT))
+    click(app, app.unsaved_buttons["Save"].rect)
+
+    assert app.running is True
+    assert app.projects_view.popup.is_open
+
+    app.projects_view.input_text = "Exit test"
+    app.handle_event(
+        pygame.event.Event(pygame.KEYDOWN, key=pygame.K_RETURN)
+    )
+
+    assert app.running is False
+    project_id = app.projects_view.active_id
+    name, config, program, level = app.library.open(project_id)
+
+    assert name == "Exit test"
+    assert program == [DRIVE]
+    assert level == "garden"

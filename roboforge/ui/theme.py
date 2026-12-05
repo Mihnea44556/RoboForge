@@ -69,6 +69,8 @@ PROGRAM_DRIVE = (76, 151, 255)
 PROGRAM_LEFT = (235, 65, 75)
 PROGRAM_RIGHT = (255, 171, 25)
 PROGRAM_SENSOR = (35, 210, 85)
+PROGRAM_GRAB = (155, 95, 220)
+PROGRAM_RELEASE = (70, 195, 205)
 
 # map graphics
 MAPS_DIR = Path(__file__).resolve().parent.parent / "assets" / "maps"

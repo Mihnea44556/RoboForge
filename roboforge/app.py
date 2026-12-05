@@ -60,7 +60,7 @@ class RoboForgeApp:
         self.running = False
         self.config = RobotConfig()
         self.program = []
-        self.level_id = "default"
+        self.level_id = "garden"
         self.saved_project = self._project_content()
         self.refresh_projects()
         self.engine = PhysicsEngine(self.config, LEVELS[self.level_id])
@@ -117,6 +117,12 @@ class RoboForgeApp:
             return
         if self.runner.state == State.RUNNING or self.simulation.control_mode == "Keyboard":
             return
+        if not self.notices.check_gripper_program(self.program, self.config):
+            return
+        if not self.notices.check_sensor_program(self.program, self.config):
+            return
+        if not self.notices.check_motor_components(self.program, self.config):
+            return
 
         try:
             if self.goal or self.runner.state in (State.IDLE, State.COMPLETED, State.ERROR):
@@ -148,6 +154,14 @@ class RoboForgeApp:
                 self.message = self.runner.error
                 self.accumulator = 0.0
                 self.step_target = None
+                self.engine.set_controls(0, 0)
+
+                if self.runner.state == State.ERROR:
+                    self.notices.show(
+                        "simulation_error",
+                        reason=self.runner.error
+                    )
+
                 break
             self.engine.step(FIXED_DT)
             if programmed:
@@ -158,6 +172,7 @@ class RoboForgeApp:
                 self.goal = True
                 self.message = "Goal reached!"
                 self._pause()
+                self.notices.show("goal_reached")
                 break
             if programmed and self.runner.state == State.COMPLETED:
                 self.accumulator = 0.0
@@ -206,6 +221,9 @@ class RoboForgeApp:
             action = {"Load demo": ("demo",), "Load project": ("legacy",),
                       "Save project": ("save", self.projects_view.active_id)}[action]
         command, *args = action
+        if command in ("no_saved_projects", "project_not_selected"):
+            self.notices.show(command)
+            return
         view = self.projects_view
         if command in ("new", "open", "demo", "legacy"):
             if self.runner.state == State.RUNNING:
@@ -227,8 +245,8 @@ class RoboForgeApp:
                     self._continue_project_action()
             elif command == "new":
                 config = RobotConfig()
-                project_id = self.library.save(args[0], config, [], "default")
-                self._activate_project(project_id, args[0], config, [], "default")
+                project_id = self.library.save(args[0], config, [], "garden")
+                self._activate_project(project_id, args[0], config, [], "garden")
             elif command == "open":
                 name, config, program, level = self.library.open(args[0])
                 self._activate_project(args[0], name, config, program, level)
@@ -256,7 +274,11 @@ class RoboForgeApp:
     def _continue_project_action(self):
         action = self.pending_project_action
         self.pending_project_action = None
-        self._project_action(action, discard=True)
+
+        if action == ("quit",):
+            self.running = False
+        elif action is not None:
+            self._project_action(action, discard=True)
 
     def _handle_unsaved(self, event):
         for label, button in self.unsaved_buttons.items():
@@ -284,7 +306,22 @@ class RoboForgeApp:
 
     def handle_event(self, event):
         if event.type == pygame.QUIT:
-            self.running = False
+            # Preserve an existing exit confirmation or save dialog
+            if self.pending_project_action == ("quit",):
+                return
+
+            self._pause()
+
+            if self.saved_project != self._project_content():
+                self.settings.popup.is_open = False
+                self.projects_view.popup.is_open = False
+                self.projects_view.dialog_mode = None
+                self.notification.is_open = False
+                self.pending_project_action = ("quit",)
+                self.unsaved_popup.show()
+            else:
+                self.running = False
+
             return
         if self.unsaved_popup.is_open:
             self._handle_unsaved(event)
@@ -324,7 +361,9 @@ class RoboForgeApp:
             if self.notices.builder_event(event, self.builder, self.config) and self.engine.config != self.config:
                 self.reset_simulation()
         elif self.page == "Programming":
-            if self.notices.programming_event(event, self.editor, self.program):
+            if self.notices.programming_event(
+                    event, self.editor, self.program, self.config
+            ):
                 self.reset_simulation()
             if self.editor.page_request is not None:
                 self._change_page(self.editor.page_request)

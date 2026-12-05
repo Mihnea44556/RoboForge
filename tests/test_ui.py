@@ -399,7 +399,7 @@ def test_component_info_popup():
 def test_default_map():
     simulation = create_simulation()
 
-    assert simulation.selected_map == "default"
+    assert simulation.selected_map == "garden"
 
 
 def test_select_city_map():
@@ -434,7 +434,7 @@ def test_select_same_map():
 
     action = simulation.handle_event(event)
 
-    assert simulation.selected_map == "default"
+    assert simulation.selected_map == "garden"
     assert action == None
 
 

@@ -14,12 +14,12 @@ class SimulationView:
         y = self.rect.y + 24
 
         # main panels
-        self.maps_panel = Panel(pygame.Rect(x, y, 300, 306), "Choose a Map",
-                                None, None, None, True, theme.PRIMARY)
-        self.mode_panel = Panel(pygame.Rect(x, y + 318, 300, 150), "Control Mode",
-                                None, None, None, True, theme.PRIMARY)
-        self.data_panel = Panel(pygame.Rect(x, y + 480, 300, 200), "Simulation Data",
-                                None, None, None, True, theme.PRIMARY)
+        self.maps_panel = Panel(pygame.Rect(x, y, 300, 246),"Choose a Map",
+            None, None, None, True, theme.PRIMARY)
+        self.mode_panel = Panel(pygame.Rect(x, self.maps_panel.rect.bottom + 12, 300, 150),"Control Mode",
+            None, None, None, True, theme.PRIMARY)
+        self.data_panel = Panel(pygame.Rect(x, self.mode_panel.rect.bottom + 12, 300, 260), "Simulation Data",
+            None, None, None, True, theme.PRIMARY)
         self.world_panel = Panel(pygame.Rect(x + 320, y, 900, 632), "Simulation World",
                                  None, None, None, True, theme.PRIMARY)
         self.world_rect = pygame.Rect(self.world_panel.rect.x,
@@ -31,10 +31,10 @@ class SimulationView:
         self.mode_font = pygame.font.Font(str(theme.FONT_TITLE), 12)
 
         # map selection
-        self.map_ids = ["default", "garden", "city", "tech_lab"]
-        self.map_names = ["Default", "Garden", "City", "Tech Lab"]
-        self.map_files = [None, "garden_map.png", "city_map.png", "tech_lab_map.png"]
-        self.selected_map = "default"
+        self.map_ids = ["garden", "city", "tech_lab"]
+        self.map_names = ["Garden", "City", "Tech Lab"]
+        self.map_files = ["garden_map.png", "city_map.png", "tech_lab_map.png"]
+        self.selected_map = "garden"
         self.cards = []
         self.thumbnails = {}
         maps_dir = theme.GRAPHICS_DIR.parent / "maps"
@@ -189,16 +189,31 @@ class SimulationView:
                 goal_text = "Reached" if goal else "Not reached"
 
         x = self.data_panel.rect.x + 20
-        y = self.data_panel.rect.y + 59
+        y = self.data_panel.rect.y + 65
+        row_spacing = 32
+
         names = ["State", "Speed", "Position", "Direction", "Block", "Goal"]
         values = [state, speed, position, direction, block, goal_text]
-        for i in range(len(names)):
-            self._draw_text(surface, names[i] + ":", x, y + i * 23, self.data_font)
-            self._draw_text(surface, values[i], x + 116, y + i * 23,
-                            self.data_font, theme.PRIMARY)
-            if i < len(names) - 1:
-                pygame.draw.line(surface, theme.BORDER_COLOR, (x, y + i * 23 + 20),
-                                 (self.data_panel.rect.right - 20, y + i * 23 + 20), 1)
+
+        for index, (name, value) in enumerate(zip(names, values)):
+            row_y = y + index * row_spacing
+
+            self._draw_text(
+                surface, name + ":", x, row_y, self.data_font
+            )
+            self._draw_text(
+                surface, value, x + 116, row_y,
+                self.data_font, theme.PRIMARY
+            )
+
+            if index < len(names) - 1:
+                pygame.draw.line(
+                    surface,
+                    theme.BORDER_COLOR,
+                    (x, row_y + 25),
+                    (self.data_panel.rect.right - 20, row_y + 25),
+                    1
+                )
 
     def _draw_control_mode(self, surface):
         # control mode selection
